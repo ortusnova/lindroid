@@ -25,7 +25,26 @@ build the 6T.
 uv sync
 uv run lindroid devices   # supported phones
 uv run lindroid status    # phones attached over adb/fastboot
+uv run lindroid gpt verify          # dual-boot partition table (read-only)
+uv run lindroid identity backup     # first thing on any new phone
+uv run lindroid identity check      # static identity partitions unchanged?
 uv run pytest
 ```
+
+## Identity protection
+
+Device-unique partitions (attestation `keystore`, modem EFS, `persist`, NV
+data) cannot be regenerated once lost. The 6T lost its keystore to an MSM/EDL
+factory package that programs it from an empty file.
+
+- Each device profile lists its protected partitions as `static` (must never
+  change) or `live` (rewritten by the phone at runtime).
+- `identity backup` dumps them over root adb, checks each transfer against an
+  on-phone `sha256sum`, and mirrors the backup to taichi, where `sha256sum -c`
+  must pass. Nothing that writes to a phone may run without such a backup.
+- Every write goes through `lindroid.guard`, which refuses protected
+  partitions. `identity scan-edl` refuses EDL/MSM packages that touch them.
+- Backups live in `~/.local/share/lindroid/phones/<serial>/identity/` on both
+  hosts, owner-only. They are never committed: they hold IMEIs and keys.
 
 See `docs/plans/` for the current milestone.

@@ -14,3 +14,16 @@ distro = "postmarketos"
 pmos_device = "oneplus-hotdog"
 slot = "b"
 rootfs_partition = "linuxroot"
+
+# Copied from guacamole (same sm8150 family). Unverified on hotdog: the first
+# `lindroid identity backup` fails loudly on any name the phone lacks, so fix
+# the list then, before anything writes to the phone.
+[identity]
+static = [
+    "keystore", "fsg", "fsc", "oem_stanvbk", "mdm_oem_stanvbk",
+    "secdata", "storsec_a", "storsec_b",
+]
+live = [
+    "persist", "modemst1", "modemst2", "oem_dycnvbk", "mdm_oem_dycnvbk",
+    "devinfo", "param", "spunvm", "uefivarstore", "ddr",
+]

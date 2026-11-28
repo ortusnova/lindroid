@@ -16,6 +16,12 @@ class Device:
     lineage: dict
     linux: dict
     gpt: dict | None = None
+    identity: dict | None = None
+
+    @property
+    def protected(self) -> frozenset[str]:
+        ident = self.identity or {}
+        return frozenset(ident.get("static", [])) | frozenset(ident.get("live", []))
 
 
 class UnknownDevice(LookupError):
@@ -42,6 +48,7 @@ def load(codename: str) -> Device:
                 lineage=data["lineage"],
                 linux=data["linux"],
                 gpt=data.get("gpt"),
+                identity=data.get("identity"),
             )
     raise UnknownDevice(codename)
 

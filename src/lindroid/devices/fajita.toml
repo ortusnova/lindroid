@@ -13,3 +13,9 @@ slot = "a"
 distro = "droidian"
 slot = "b"
 rootfs_partition = "linuxroot"
+
+# The 6T's keystore was zeroed by an MSM/EDL factory restore (2026-09); the
+# rest was measured intact from Droidian.
+[identity]
+static = ["keystore", "fsg", "fsc", "oem_stanvbk", "storsec_a", "storsec_b", "sec"]
+live = ["persist", "modemst1", "modemst2", "oem_dycnvbk", "devinfo", "param"]

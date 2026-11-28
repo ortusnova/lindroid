@@ -42,5 +42,27 @@ class Phone:
             raise AdbError(f"short read from {block}: {len(data)} bytes")
         return data
 
+    def partition_sha256(self, label: str) -> str:
+        out = self.shell(f"sha256sum /dev/block/by-name/{label}")
+        return out.split()[0]
+
+    def has_partition(self, label: str) -> bool:
+        return self.shell(f"[ -e /dev/block/by-name/{label} ] && echo yes || true") == "yes"
+
+    def pull_partition(self, label: str, dest) -> None:
+        with open(dest, "wb") as f:
+            result = subprocess.run(
+                ["adb", "-s", self.serial, "exec-out", f"cat /dev/block/by-name/{label}"],
+                stdout=f,
+                stderr=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
+                timeout=1800,
+            )
+        if result.returncode != 0:
+            raise AdbError(result.stderr.decode(errors="replace").strip())
+
+    def getprop(self, name: str) -> str:
+        return self.shell(f"getprop {name}")
+
     def block_sectors(self, block: str, sector_size: int) -> int:
         return int(self.shell(f"blockdev --getsize64 /dev/block/{block}")) // sector_size

@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import sys
 
-from lindroid import adb, detect, devices, gpt, state
+from datetime import datetime
+from pathlib import Path
+
+from lindroid import adb, detect, devices, gpt, guard, identity, state
 
 
 def cmd_devices(args: argparse.Namespace) -> int:
@@ -83,6 +86,87 @@ def cmd_gpt_verify(args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def _rooted_profile(serial: str | None) -> tuple[devices.Device, adb.Phone]:
+    attached = pick_phone(serial)
+    if attached.codename is None:
+        raise SystemExit(f"{attached.serial}: codename unknown in mode {attached.mode}")
+    profile = devices.load(attached.codename)
+    if not profile.identity:
+        raise SystemExit(f"{profile.codename} has no identity partitions defined")
+    phone = adb.Phone(attached.serial)
+    phone.require_root()
+    return profile, phone
+
+
+def _show(backup: identity.Backup) -> None:
+    m = backup.meta
+    where = f"mirrored to {m['mirror']['host']}" if backup.mirrored else "NOT mirrored"
+    print(f"{backup.path.name}  {m['codename']}  {len(backup.sums)} partitions  {where}")
+    blank = [
+        label for label in sorted(backup.sums)
+        if identity.is_blank(backup.path / "parts" / f"{label}.img")
+    ]
+    if blank:
+        print(f"  blank (all zero): {', '.join(blank)}")
+
+
+def cmd_identity_backup(args: argparse.Namespace) -> int:
+    profile, phone = _rooted_profile(args.serial)
+    backup = identity.take(profile, phone)
+    print(f"saved and verified {backup.path}")
+    backup = identity.mirror(backup, args.mirror)
+    print(f"mirrored and verified on {args.mirror}")
+    _show(backup)
+    return 0
+
+
+def cmd_identity_import(args: argparse.Namespace) -> int:
+    profile = devices.load(args.codename)
+    source = Path(args.source).expanduser()
+    taken_at = args.taken_at or datetime.fromtimestamp(
+        (source / "SHA256SUMS").stat().st_mtime
+    ).astimezone().isoformat(timespec="seconds")
+    backup = identity.import_dir(profile, args.serial, source, taken_at)
+    print(f"imported and verified {backup.path}")
+    backup = identity.mirror(backup, args.mirror)
+    print(f"mirrored and verified on {args.mirror}")
+    _show(backup)
+    return 0
+
+
+def cmd_identity_list(args: argparse.Namespace) -> int:
+    found = identity.backups(args.serial)
+    for backup in found:
+        _show(backup)
+    if not found:
+        print(f"no identity backups for {args.serial}")
+    return 0 if found else 1
+
+
+def cmd_identity_check(args: argparse.Namespace) -> int:
+    profile, phone = _rooted_profile(args.serial)
+    reference = identity.require_safe_backup(phone.serial)
+    static, live = identity.drift(profile, phone, reference)
+    print(f"compared against {reference.path.name}")
+    if live:
+        print(f"live partitions changed (expected at runtime): {', '.join(live)}")
+    for label in static:
+        print(f"FAIL: static identity partition changed: {label}")
+    print("identity OK" if not static else "IDENTITY DAMAGED: restore from backup")
+    return 1 if static else 0
+
+
+def cmd_identity_scan_edl(args: argparse.Namespace) -> int:
+    profile = devices.load(args.codename)
+    try:
+        guard.check_edl_package(profile, Path(args.package))
+    except guard.ProtectedPartition as e:
+        print(f"UNSAFE: {e}")
+        return 1
+    print("package writes no protected partitions")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lindroid", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -96,6 +180,31 @@ def build_parser() -> argparse.ArgumentParser:
     verify = gpt_cmd.add_parser("verify", help="check the dual-boot GPT (read-only)")
     verify.add_argument("--serial")
     verify.set_defaults(func=cmd_gpt_verify)
+
+    ident = sub.add_parser(
+        "identity", help="back up and protect device-unique partitions"
+    ).add_subparsers(dest="identity_command", required=True)
+    p = ident.add_parser("backup", help="dump, verify and mirror identity partitions")
+    p.add_argument("--serial")
+    p.add_argument("--mirror", default=identity.DEFAULT_MIRROR)
+    p.set_defaults(func=cmd_identity_backup)
+    p = ident.add_parser("import", help="import identity partitions from an old full backup")
+    p.add_argument("source", help="directory with parts/<label>.img and SHA256SUMS")
+    p.add_argument("--serial", required=True)
+    p.add_argument("--codename", required=True)
+    p.add_argument("--taken-at", help="ISO time of the original backup (default: SHA256SUMS mtime)")
+    p.add_argument("--mirror", default=identity.DEFAULT_MIRROR)
+    p.set_defaults(func=cmd_identity_import)
+    p = ident.add_parser("list", help="list identity backups for a serial")
+    p.add_argument("--serial", required=True)
+    p.set_defaults(func=cmd_identity_list)
+    p = ident.add_parser("check", help="compare the phone against its latest safe backup")
+    p.add_argument("--serial")
+    p.set_defaults(func=cmd_identity_check)
+    p = ident.add_parser("scan-edl", help="refuse an EDL/MSM package that writes identity")
+    p.add_argument("package", help="directory containing rawprogram*.xml")
+    p.add_argument("--codename", required=True)
+    p.set_defaults(func=cmd_identity_scan_edl)
     return parser
 
 

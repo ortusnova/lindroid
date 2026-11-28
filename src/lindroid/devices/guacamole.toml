@@ -23,3 +23,19 @@ data_partition = "userdata"
 rootfs_partition = "linuxroot"
 data_first = 1945992
 data_share = 0.5
+
+# Device-unique partitions. lindroid backs all of them up before any write and
+# refuses to write any of them. "static" must never change, so drift is an
+# error; "live" is rewritten by the phone at runtime, so drift is reported only.
+# Measured on serial 56c40c48 (2026-11-28): keystore and fsg are blank.
+[identity]
+static = [
+    "keystore", "fsg", "fsc", "oem_stanvbk", "mdm_oem_stanvbk",
+    "secdata", "storsec_a", "storsec_b",
+]
+live = [
+    "persist", "modemst1", "modemst2", "oem_dycnvbk", "mdm_oem_dycnvbk",
+    "mdm1m9kefs1", "mdm1m9kefs2", "mdm1m9kefs3", "mdm1m9kefsc",
+    "devinfo", "param", "spunvm", "uefivarstore", "ddr",
+    "op1", "op2", "reserve1", "reserve2", "reserve3", "reserve4",
+]

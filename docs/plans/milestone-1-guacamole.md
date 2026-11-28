@@ -28,6 +28,14 @@ Each task ends with a check that proves it, then a commit.
    matches the plan byte for byte. *(done: layout rules live in the profile;
    exact per-serial tables live in `~/.local/share/lindroid/phones/<serial>/`
    because they hold device-unique GUIDs)*
+2a. **Identity protection.** Protected partitions per profile (static and
+   live), `lindroid identity backup|import|list|check|scan-edl`, a write guard
+   every future write path must call, and `require_safe_backup` as the gate
+   before any write. Backups are owner-only plain files with SHA256SUMS, on p1
+   and mirrored to taichi. Check: the real 6T MSM package is refused (it
+   writes keystore and 12 other identity partitions); the Nov 25 backup and a
+   live backup are mirrored and verify on taichi; static partitions are
+   identical between them. *(done)*
 3. **Pinned LOS 24 manifest.** `local_manifest.xml` for guacamole pinned to
    commits: `device/oneplus/guacamole`, `device/oneplus/sm8150-common`,
    `hardware/oneplus`, `hardware/oplus`, `kernel/oneplus/sm8150`, and the
