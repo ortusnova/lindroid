@@ -9,6 +9,7 @@
 #                               cut every project at CUT (ISO 8601) into
 #                               lineage/locks/<branch>/ (needs a floating sync)
 #   lineage/build.sh checkout   sync the tree to the committed lock
+#   lineage/build.sh repair     re-fetch projects whose checkout is incomplete
 #   lineage/build.sh keys       generate the release keys (once, ever)
 #   lineage/build.sh build DEVICE
 #                               lunch + m target-files-package (user variant)
@@ -126,10 +127,15 @@ phase_doctor() {
 
 # --partial-clone --clone-filter=blob:none fetches every commit and tree but
 # file contents only for what is checked out. The lock needs commit history
-# (to cut by time); it never needs old file contents.
+# (to cut by time); it never needs old file contents. Shallow (clone-depth)
+# projects are excluded: they have no history to skip, and partial clone
+# would move their multi-GB downloads into checkout, which repo never retries
+# (see lock.py shallow).
 repo_init() {
+    local exclude="${PARTIAL_EXCLUDE:-}"
     NETWORK=host in_container "repo init -u '$MANIFEST_URL' -b '$BRANCH' --repo-rev='$REPO_REV' \
-        --git-lfs --no-clone-bundle --partial-clone --clone-filter=blob:none $*"
+        --git-lfs --no-clone-bundle --partial-clone --clone-filter=blob:none \
+        ${exclude:+--partial-clone-exclude='$exclude'} $*"
     in_container "test \"\$(git -C .repo/repo rev-parse HEAD)\" = '$REPO_COMMIT'" \
         || die ".repo/repo is not git-repo $REPO_REV"
 }
@@ -155,8 +161,32 @@ phase_sync() {
     repo_init
     mkdir -p "$WORK/.repo/local_manifests"
     cp "$HERE/local_manifests/"*.xml "$WORK/.repo/local_manifests/"
+    # The shallow list comes from the manifest, so read it after the first
+    # init and init again with it before anything is fetched.
+    in_container "repo manifest -o /aosp/.repo/.merged.xml"
+    PARTIAL_EXCLUDE="$(python3 "$HERE/lock.py" shallow "$WORK/.repo/.merged.xml")" repo_init
     repo_sync
     echo ">>> floating sync of $BRANCH complete"
+}
+
+# Delete and re-fetch projects whose checkout is incomplete. Only the named
+# projects' git dirs and work trees are removed; everything else is kept.
+phase_repair() {
+    local manifest="$LOCK_DIR/manifest.xml" broken path name
+    broken="$(python3 "$HERE/lock.py" verify "$WORK" "$manifest" 2>&1 >/dev/null \
+        | sed -n 's/^FAIL: \([^:]*\): .*/\1/p')" || true
+    [ -n "$broken" ] || { echo ">>> nothing to repair"; return; }
+    for path in $broken; do
+        name="$(python3 -c 'import sys, xml.etree.ElementTree as ET
+for p in ET.parse(sys.argv[1]).getroot().findall("project"):
+    if p.get("path", p.get("name")) == sys.argv[2]: print(p.get("name"))' "$manifest" "$path")"
+        [ -n "$name" ] || die "$path is not in the lock"
+        echo ">>> re-fetching $path ($name)"
+        rm -rf "${WORK:?}/$path" "$WORK/.repo/projects/$path.git" "$WORK/.repo/project-objects/$name.git"
+    done
+    PARTIAL_EXCLUDE="$(python3 "$HERE/lock.py" shallow "$manifest")" repo_init -m lindroid-lock.xml
+    repo_sync
+    python3 "$HERE/lock.py" verify "$WORK" "$manifest"
 }
 
 phase_lock() {
@@ -175,7 +205,8 @@ phase_checkout() {
     # manifests in place would declare them twice.
     rm -rf "$WORK/.repo/local_manifests"
     cp "$LOCK_DIR/manifest.xml" "$WORK/.repo/manifests/lindroid-lock.xml"
-    repo_init -m lindroid-lock.xml
+    PARTIAL_EXCLUDE="$(python3 "$HERE/lock.py" shallow "$LOCK_DIR/manifest.xml")" \
+        repo_init -m lindroid-lock.xml
     repo_sync
     python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
 }
@@ -233,10 +264,11 @@ phase_build() {
     check_disk "${MIN_FREE_GB:-250}"
     python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
     install_keys
-    # Android 15+ lunch takes a release config. LineageOS ships exactly one
-    # per branch under vendor/lineage/release/flag_values (cp2a on 24.0).
-    release="$(ls "$WORK/vendor/lineage/release/flag_values")"
-    [ "$(echo "$release" | wc -l)" = 1 ] || die "expected one release config, found: $release"
+    # Android 15+ lunch takes a release config. LineageOS records its one
+    # release in vendor/lineage/vars/aosp_target_release (cp2a on 24.0), which
+    # is what breakfast reads.
+    release="$(sed -n 's/^aosp_target_release=//p' "$WORK/vendor/lineage/vars/aosp_target_release")"
+    [ -n "$release" ] || die "no aosp_target_release in vendor/lineage/vars"
     # lunch, never breakfast: breakfast runs roomservice, which rewrites
     # local manifests with floating branch names and un-pins the tree.
     # ALLOW_MISSING_DEPENDENCIES: LineageOS ships test suites whose tradefed
@@ -257,6 +289,7 @@ case "${1:-}" in
     lock)     single_instance; shift; phase_lock "$@" ;;
     checkout) single_instance; phase_checkout ;;
     keys)     single_instance; phase_keys ;;
+    repair)   single_instance; phase_repair ;;
     build)    single_instance; shift; phase_build "$@" ;;
-    *) echo "usage: $0 image|doctor|sync|lock CUT REASON|checkout|keys|build DEVICE" >&2; exit 64 ;;
+    *) echo "usage: $0 image|doctor|sync|lock CUT REASON|checkout|repair|keys|build DEVICE" >&2; exit 64 ;;
 esac

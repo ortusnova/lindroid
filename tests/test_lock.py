@@ -94,6 +94,39 @@ def test_cut_before_a_project_existed_is_an_error(tree):
         lock.cut(work, merged, resolved, "2026-10-01T00:00:00Z", "baseline", "lineage-24.0", out)
 
 
+def on_lock(tree):
+    work, merged, resolved, revs, out = tree
+    lock.cut(work, merged, resolved, "2026-11-23T05:26:08Z", "baseline", "lineage-24.0", out)
+    for path, rev in (("vendor/lineage", revs["v_nov"]), ("device/oneplus/guacamole", revs["d_old"])):
+        subprocess.run(["git", "-C", work / path, "checkout", "-q", rev], check=True)
+    return work, out / "manifest.xml"
+
+
+def test_right_head_with_an_empty_checkout_fails(tree):
+    # What partial clone left behind on six prebuilts: HEAD set, nothing checked out.
+    work, manifest = on_lock(tree)
+    subprocess.run(["git", "-C", work / "external/aosp", "rm", "-rq", "--cached", "."], check=True)
+    with pytest.raises(SystemExit, match="1 of 3 projects differ"):
+        lock.verify(work, manifest)
+
+
+def test_missing_work_tree_file_fails(tree):
+    work, manifest = on_lock(tree)
+    (work / "device/oneplus/guacamole/a").unlink()
+    assert lock.checkout_problem(work / "device/oneplus/guacamole") == (
+        "tracked files missing from the work tree"
+    )
+
+
+def test_shallow_lists_only_clone_depth_projects(tmp_path, capsys):
+    m = tmp_path / "m.xml"
+    m.write_text('<manifest><project name="platform/prebuilts/clang" clone-depth="1"/>'
+                 '<project name="LineageOS/android_frameworks_base"/>'
+                 '<project name="platform/prebuilts/jdk/jdk21" clone-depth="1"/></manifest>')
+    lock.shallow(m)
+    assert capsys.readouterr().out.strip() == "platform/prebuilts/clang,platform/prebuilts/jdk/jdk21"
+
+
 LOCKS = Path(__file__).resolve().parents[1] / "lineage" / "locks"
 
 

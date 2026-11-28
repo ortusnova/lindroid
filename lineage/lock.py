@@ -3,6 +3,7 @@
 
     lock.py cut WORK MERGED RESOLVED CUT REASON BRANCH OUTDIR
     lock.py verify WORK MANIFEST
+    lock.py shallow MANIFEST
 
 MERGED is `repo manifest` (revisions as configured: branch, tag or commit) and
 RESOLVED is `repo manifest -r` (every project at the commit it was synced to).
@@ -94,6 +95,30 @@ def cut(work, merged, resolved, cut_at, reason, branch, outdir) -> int:
     return 0
 
 
+def shallow(manifest) -> int:
+    """Print the names of clone-depth projects, comma-separated.
+
+    Partial clone gains nothing on a shallow project (there is no history to
+    skip) and moves its file downloads into checkout, which repo does not
+    retry. On 2026-11-28 that left six large prebuilts (clang, both JDKs,
+    build-tools, misc, emulator) with a correct HEAD and an empty checkout.
+    """
+    names = [p.get("name") for p in ET.parse(manifest).getroot().findall("project")
+             if p.get("clone-depth")]
+    print(",".join(names))
+    return 0
+
+
+def checkout_problem(path: Path) -> str | None:
+    """A checkout is complete when the index matches HEAD and no file is missing."""
+    staged = subprocess.run(["git", "-C", str(path), "diff-index", "--cached", "--quiet", "HEAD", "--"])
+    if staged.returncode != 0:
+        return "index differs from HEAD (incomplete checkout)"
+    if git(path, "ls-files", "--deleted"):
+        return "tracked files missing from the work tree"
+    return None
+
+
 def verify(work, manifest) -> int:
     work = Path(work)
     bad = []
@@ -103,6 +128,8 @@ def verify(work, manifest) -> int:
         head = git(work / path, "rev-parse", "HEAD")
         if head != p.get("revision"):
             bad.append(f"{path}: HEAD {head[:12]}, lock {p.get('revision')[:12]}")
+        elif problem := checkout_problem(work / path):
+            bad.append(f"{path}: {problem}")
     for line in bad:
         print(f"FAIL: {line}", file=sys.stderr)
     if bad:
@@ -113,4 +140,4 @@ def verify(work, manifest) -> int:
 
 if __name__ == "__main__":
     cmd, *rest = sys.argv[1:]
-    sys.exit({"cut": cut, "verify": verify}[cmd](*rest))
+    sys.exit({"cut": cut, "verify": verify, "shallow": shallow}[cmd](*rest))
