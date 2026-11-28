@@ -11,8 +11,10 @@
 #   lineage/build.sh checkout   sync the tree to the committed lock
 #   lineage/build.sh repair     re-fetch projects whose checkout is incomplete
 #   lineage/build.sh keys       generate the release keys (once, ever)
-#   lineage/build.sh build DEVICE
-#                               lunch + m target-files-package (user variant)
+#   lineage/build.sh build DEVICE [--developer]
+#                               lunch + m target-files-package; user by
+#                               default, userdebug + root + no adb prompt
+#                               with --developer
 #
 # Environment:
 #   LINDROID_WORK  tree + out/ + ccache  (default /mnt/nvme/lindroid/<branch>)
@@ -259,11 +261,36 @@ install_keys() {
     rsync -a --delete --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= "$KEYS_STORE/" "$WORK/$KEYS_TREE/"
 }
 
+# vendor/extra is ours (lineage/vendor-extra); mirror it exactly so a file
+# removed here does not linger in the tree.
+install_overlay() {
+    rsync -a --delete "$HERE/vendor-extra/" "$WORK/vendor/extra/"
+}
+
 phase_build() {
-    local device="${1:?usage: build DEVICE}" release
+    local device="${1:?usage: build DEVICE [--developer]}" release variant devmode=""
+    case "${2:-}" in
+        "") ;;
+        --developer) devmode=true ;;
+        *) die "unknown build option: $2" ;;
+    esac
     check_disk "${MIN_FREE_GB:-250}"
     python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
     install_keys
+    install_overlay
+    # One flag drives the variant and the extras so they cannot disagree.
+    # Stock: user, ro.debuggable=0, adb authorised and unrooted.
+    # Developer: userdebug plus WITH_ADB_INSECURE (ro.debuggable=1, no adb
+    # prompt) plus the developer-mode seed. WITH_ADB_INSECURE is tested with
+    # ifdef, so it must be unset, not empty, for a stock build; and
+    # LINDROID_DEVELOPER_MODE is exported empty so a value leaking in from the
+    # caller cannot turn developer mode on.
+    variant=user
+    local extra="export LINDROID_DEVELOPER_MODE='' && unset WITH_ADB_INSECURE &&"
+    if [ -n "$devmode" ]; then
+        variant=userdebug
+        extra="export LINDROID_DEVELOPER_MODE=true WITH_ADB_INSECURE=true &&"
+    fi
     # Android 15+ lunch takes a release config. LineageOS records its one
     # release in vendor/lineage/vars/aosp_target_release (cp2a on 24.0), which
     # is what breakfast reads.
@@ -273,13 +300,12 @@ phase_build() {
     # local manifests with floating branch names and un-pins the tree.
     # ALLOW_MISSING_DEPENDENCIES: LineageOS ships test suites whose tradefed
     # harness it omits; the missing modules are test-only.
-    # user, not userdebug: a userdebug image sets ro.debuggable=1 and ships su.
-    in_container "export ALLOW_MISSING_DEPENDENCIES=true &&
+    in_container "$extra export ALLOW_MISSING_DEPENDENCIES=true &&
         ccache -M ${CCACHE_GB}G >/dev/null &&
         source build/envsetup.sh &&
-        lunch lineage_${device}-${release}-user &&
+        lunch lineage_${device}-${release}-${variant} &&
         m -j$BUILD_JOBS target-files-package"
-    echo ">>> built lineage_${device}-${release}-user"
+    echo ">>> built lineage_${device}-${release}-${variant}"
 }
 
 case "${1:-}" in

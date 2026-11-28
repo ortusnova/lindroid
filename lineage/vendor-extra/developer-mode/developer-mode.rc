@@ -1,0 +1,29 @@
+# Seeds, once per /data, the state Settings would otherwise need clicking
+# into by hand. It all lives in /data, so formatting userdata wipes it and no
+# build property can set it back; an init action can.
+#
+#   settings global development_settings_enabled 1   Developer options
+#   settings global adb_enabled 1                     USB debugging
+#   settings global stay_on_while_plugged_in 7        Stay awake (AC|USB|wireless)
+#   /data/adbroot/enabled = 1                         Rooted debugging
+#       (packages/modules/adb/root/adbroot_service.cpp reads this file)
+#
+# Guarded by a marker, so a toggle turned off by hand is not fought on the
+# next boot.
+
+on post-fs-data
+    # adb_root.rc creates this too; it must exist before the seed writes it,
+    # whichever .rc init parses first.
+    mkdir /data/adbroot 0700 root root
+    # `start`, never `exec_start`: exec_start blocks init until the service
+    # exits, and on the 6T that stalled boot while the seed waited.
+    start developer-mode-seed
+
+# A oneshot rather than inline `exec`: `settings` needs the system server's
+# settings provider, which is not up at post-fs-data.
+service developer-mode-seed /system_ext/bin/developer-mode-seed
+    user root
+    group root shell
+    oneshot
+    disabled
+    seclabel u:r:su:s0

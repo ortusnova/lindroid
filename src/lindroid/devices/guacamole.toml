@@ -7,6 +7,9 @@ role = "primary"
 branch = "lineage-24.0"
 lunch = "lineage_guacamole"
 slot = "a"
+# Purely a development phone: userdebug, rooted debugging, no adb prompt
+# (lineage/build.sh build guacamole --developer).
+developer = true
 
 [linux]
 distro = "postmarketos"

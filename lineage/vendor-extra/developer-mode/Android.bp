@@ -1,0 +1,21 @@
+// Developer mode. Reachable only when vendor/extra/product.mk adds
+// `developer-mode` to PRODUCT_PACKAGES, which happens only for
+// `build.sh build DEVICE --developer`.
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+sh_binary {
+    name: "developer-mode-seed",
+    src: "developer-mode-seed.sh",
+    system_ext_specific: true,
+    init_rc: ["developer-mode.rc"],
+}
+
+// One name for product.mk that pulls in the script and, through init_rc,
+// the .rc.
+phony {
+    name: "developer-mode",
+    required: ["developer-mode-seed"],
+}
