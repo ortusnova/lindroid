@@ -43,11 +43,17 @@ Each task ends with a check that proves it, then a commit.
    **2026-11-23T05:26:08Z**, the build time of the official nightly running
    on the phone (from its OTA metadata), patch level 2026-11-01. Needs the
    taichi sync from task 4. Check: a test asserts every project is pinned to
-   a 40-character commit, and `lindroid lineage status` exits 0.
+   a 40-character commit, and `lindroid lineage status` exits 0. *(done:
+   1,249 projects, 24 moved back from their tips, patch 2026-11-01; the
+   taichi tree verifies against the lock)*
 4. **Remote build plumbing.** Port the 6T container build (`Containerfile`,
    `build-lineage.sh`) and the git-bundle transfer to taichi, parameterised by
    device profile. `lindroid build lineage guacamole` runs sync and build on
    taichi and copies the images back to p1. Check: `doctor` passes on taichi.
+   *(in progress: `lineage/build.sh` image, doctor, sync, lock and checkout
+   work on taichi at `/mnt/nvme/lindroid/lineage-24.0`; the sync uses
+   `--partial-clone` and came to 111 GiB. Remaining: the build phase and the
+   p1 side.)*
 5. **Stock baseline build.** Unmodified LOS 24 `user` build, signed with our
    keys. Flash to slot A. Check: the phone boots, and `userdata` and
    `linuxroot` are untouched.
