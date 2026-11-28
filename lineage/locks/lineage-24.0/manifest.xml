@@ -54,7 +54,7 @@
   <project name="LineageOS/android_external_dng_sdk" path="external/dng_sdk" revision="104f789f8d920ee34ef7e5d4a374dc4b41760399" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" groups="pdk" />
   <project name="LineageOS/android_external_dtc" path="external/dtc" revision="c1197f56b8f468effbbf5e79feae353c4280e2ea" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" groups="pdk" />
   <project name="LineageOS/android_external_e2fsprogs" path="external/e2fsprogs" revision="347a1592a840e193b9c52674227d72c9c3cc1a69" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" groups="pdk" />
-  <project name="LineageOS/android_external_exfatprogs" path="external/exfatprogs" revision="5685d9c2605f8c316acdacacffce966fd4ffea3f" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_external_exfatprogs" path="external/exfatprogs" revision="40f96999adcd33cf4094892bfd7d00dd9a229115" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" />
   <project name="LineageOS/android_external_freetype" path="external/freetype" revision="698bebbc462fd7fbb9847907e3dd52a515c23160" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" groups="pdk" />
   <project name="LineageOS/android_external_google-fonts_google-sans-flex" path="external/google-fonts/google-sans-flex" revision="d4acee8466031f21beac05367a390e2c080ac7aa" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" />
   <project name="LineageOS/android_external_gptfdisk" path="external/gptfdisk" revision="1b4c182411747173deb1a5cccdcdd3d36b87295b" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" groups="pdk" />

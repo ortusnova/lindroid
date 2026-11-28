@@ -40,8 +40,13 @@ Each task ends with a check that proves it, then a commit.
    `guacamole`, `sm8150-common`, `hardware/oneplus`, `hardware/oplus`,
    `kernel/oneplus/sm8150`, and the TheMuppets blobs) cut at one moment and
    pinned to exact commits in `lineage/locks/lineage-24.0/`. Baseline cut:
-   **2026-11-23T05:26:08Z**, the build time of the official nightly running
-   on the phone (from its OTA metadata), patch level 2026-11-01. Needs the
+   **2026-11-23T14:02:21Z**, patch level 2026-11-01. The first cut was
+   05:26:08Z, the build time of the official nightly on the phone, but that
+   fell inside a 4-day upstream build break (exfatprogs 1.4.5 merged Nov 19
+   without its Android.bp change; fixed Nov 23 14:02Z). Moving the cut to
+   the fix changed only `external/exfatprogs`. Lesson: an official build's
+   timestamp is when it started, not when its source was synced, so it does
+   not identify the source it was built from. Needs the
    taichi sync from task 4. Check: a test asserts every project is pinned to
    a 40-character commit, and `lindroid lineage status` exits 0. *(done:
    1,249 projects, 24 moved back from their tips, patch 2026-11-01; the
@@ -85,7 +90,10 @@ official "nightlies" are weekly builds of whatever it holds. We pin instead.
   security commits is not reliable.
 - **Feature updates: manual, by choice.**
 - **Each re-lock** is its own lindroid commit, and must pass the stock build
-  before our patches are rebuilt on top. Flashing stays manual (it needs the
+  before our patches are rebuilt on top. A cut can land in a window where
+  upstream itself does not build; the fix is to move the cut forward to the
+  upstream fix and diff the locks to show exactly what else moved, never to
+  carry a local patch for an upstream break. Flashing stays manual (it needs the
   phone and a safe identity backup).
 - **To verify at the 2026-12 bump:** that Lineage bumps the string after the
   month's patches have merged, by checking what merged just before it.
