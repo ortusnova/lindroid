@@ -49,6 +49,36 @@ def test_identity_partition_is_refused_even_on_the_right_slot():
         guard.check_slot_write(GUAC, "persist", "a")
 
 
+def make_pmos_build(tmp_path):
+    d = tmp_path / "pmos"
+    d.mkdir()
+    lines = []
+    for n in ("boot", "linuxroot"):
+        (d / f"{n}.img").write_bytes(n.encode())
+        lines.append(f"{hashlib.sha256(n.encode()).hexdigest()}  {n}.img\n")
+    (d / "SHA256SUMS").write_text("".join(lines))
+    (d / "build.json").write_text(json.dumps({"distro": "postmarketos"}))
+    return d
+
+
+def test_linux_plan_writes_slot_b_and_linuxroot_and_erases_dtbo_b(tmp_path):
+    p = flash.plan_linux(GUAC, "S", make_pmos_build(tmp_path))
+    assert [w[0] for w in p.writes] == ["boot_b", "linuxroot"]
+    assert p.erases == ("dtbo_b",)
+    assert p.slot == "b"
+
+
+@pytest.mark.parametrize("label", ["boot_a", "dtbo_a", "userdata", "system_a"])
+def test_linux_writes_cannot_reach_lineage(label):
+    with pytest.raises(guard.ProtectedPartition):
+        guard.check_linux_write(GUAC, label)
+
+
+def test_linux_writes_cannot_reach_identity():
+    with pytest.raises(guard.ProtectedPartition, match="identity"):
+        guard.check_linux_write(GUAC, "modemst1")
+
+
 class FakeFastboot:
     def __init__(self, unlocked="yes"):
         self.calls, self.unlocked = [], unlocked
@@ -61,6 +91,9 @@ class FakeFastboot:
 
     def flash(self, serial, partition, image):
         self.calls.append(("flash", partition))
+
+    def erase(self, serial, partition):
+        self.calls.append(("erase", partition))
 
     def set_active(self, serial, slot):
         self.calls.append(("set_active", slot))
@@ -83,6 +116,14 @@ def test_execute_flashes_then_selects_slot_then_reboots_normally(tmp_path):
     flash.execute(p, FakePhone(), fb, log=lambda *_: None)
     assert fb.calls == [("wait",)] + [("flash", w[0]) for w in p.writes] + [
         ("set_active", "a"), ("reboot", None)]
+
+
+def test_linux_execute_erases_after_flashing_then_selects_b(tmp_path):
+    p = flash.plan_linux(GUAC, "S", make_pmos_build(tmp_path))
+    fb = FakeFastboot()
+    flash.execute(p, FakePhone(), fb, log=lambda *_: None)
+    assert fb.calls == [("wait",), ("flash", "boot_b"), ("flash", "linuxroot"),
+                        ("erase", "dtbo_b"), ("set_active", "b"), ("reboot", None)]
 
 
 def test_locked_bootloader_stops_before_any_write(tmp_path):

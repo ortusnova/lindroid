@@ -42,6 +42,31 @@ def plan(device: Device, serial: str, build_dir: Path) -> Plan:
     return Plan(serial, slot, tuple(writes), props)
 
 
+@dataclass(frozen=True)
+class LinuxPlan:
+    serial: str
+    slot: str
+    writes: tuple[tuple[str, Path], ...]
+    erases: tuple[str, ...]
+    build: dict
+
+
+def plan_linux(device: Device, serial: str, build_dir: Path) -> LinuxPlan:
+    """postmarketOS: boot image to the Linux slot, rootfs to its partition."""
+    builds.verify(build_dir)
+    props = json.loads((build_dir / "build.json").read_text())
+    slot, rootfs = device.linux["slot"], device.linux["rootfs_partition"]
+    writes = ((f"boot_{slot}", build_dir / "boot.img"), (rootfs, build_dir / "linuxroot.img"))
+    erases = tuple(f"{name}_{slot}" for name in device.linux.get("erase", []))
+    for label, image in writes:
+        if not image.is_file():
+            raise FlashError(f"{image} missing")
+        guard.check_linux_write(device, label)
+    for label in erases:
+        guard.check_linux_write(device, label)
+    return LinuxPlan(serial, slot, writes, erases, props)
+
+
 def gate(device: Device, phone) -> identity.Backup:
     """Refuse unless a mirrored backup exists and no static identity changed."""
     reference = identity.require_safe_backup(phone.serial)
@@ -67,6 +92,9 @@ def execute(p: Plan, phone, fastboot, log=print) -> None:
     for partition, image in p.writes:
         log(f"flashing {partition} <- {image.name}")
         fastboot.flash(p.serial, partition, str(image))
+    for partition in getattr(p, "erases", ()):
+        log(f"erasing {partition}")
+        fastboot.erase(p.serial, partition)
     fastboot.set_active(p.serial, p.slot)
     log(f"slot {p.slot} active; rebooting")
     fastboot.reboot(p.serial)

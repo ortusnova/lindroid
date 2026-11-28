@@ -41,6 +41,14 @@ def check_slot_write(device: Device, label: str, slot: str) -> None:
         raise ProtectedPartition(f"refusing to write {label!r}: not on slot {slot}")
 
 
+def check_linux_write(device: Device, label: str) -> None:
+    """Linux writes stay on the Linux slot or its root partition."""
+    check_write(device, label)
+    slot, rootfs = device.linux["slot"], device.linux["rootfs_partition"]
+    if label != rootfs and not label.endswith(f"_{slot}"):
+        raise ProtectedPartition(f"refusing to write {label!r}: not on slot {slot} or {rootfs}")
+
+
 def edl_package_writes(rawprogram: Path) -> list[str]:
     """Labels an EDL rawprogram*.xml programs or erases, in file order."""
     root = ET.parse(rawprogram).getroot()

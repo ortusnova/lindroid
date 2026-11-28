@@ -202,6 +202,34 @@ def cmd_build_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_fetch_pmos(args: argparse.Namespace) -> int:
+    dest = builds.fetch_pmos(devices.load(args.codename), args.host)
+    meta = json.loads((dest / "build.json").read_text())
+    print(f"fetched and verified {dest}")
+    print(f"  postmarketOS {meta['ui']}, root UUID {meta['root_uuid']}, pmaports {meta['pmaports'][:12]}")
+    return 0
+
+
+def cmd_flash_pmos(args: argparse.Namespace) -> int:
+    profile, phone = _rooted_profile(args.serial)
+    build_dir = Path(args.build) if args.build else builds.latest_pmos(profile.codename)
+    p = flash.plan_linux(profile, phone.serial, build_dir)
+    reference = flash.gate(profile, phone)
+    print(f"phone {phone.serial} ({profile.codename}), identity OK against {reference.path.name}")
+    print(f"build {build_dir.name}")
+    for partition, image in p.writes:
+        print(f"  {partition:<10} <- {image.name} ({image.stat().st_size // 2**20} MiB)")
+    for partition in p.erases:
+        print(f"  {partition:<10} erase")
+    print(f"then: set_active {p.slot}, reboot into postmarketOS")
+    if not args.yes:
+        print("plan only; pass --yes to flash")
+        return 0
+    flash.execute(p, phone, fastboot)
+    print("rebooting into postmarketOS; first boot takes a few minutes")
+    return 0
+
+
 def _last_flash_path(serial: str) -> Path:
     return state.phone_dir(serial) / "last-flash.json"
 
@@ -344,6 +372,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("codename")
     p.add_argument("--host", default=identity.DEFAULT_MIRROR)
     p.set_defaults(func=cmd_build_fetch)
+    p = bld.add_parser("fetch-pmos", help="copy and verify the postmarketOS build")
+    p.add_argument("codename")
+    p.add_argument("--host", default=identity.DEFAULT_MIRROR)
+    p.set_defaults(func=cmd_build_fetch_pmos)
 
     fl = sub.add_parser("flash", help="flash a phone").add_subparsers(
         dest="flash_command", required=True
@@ -353,6 +385,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--build", help="fetched build directory (default: latest)")
     p.add_argument("--yes", action="store_true", help="actually flash")
     p.set_defaults(func=cmd_flash_lineage)
+    p = fl.add_parser("pmos", help="flash postmarketOS to the Linux slot (plan only without --yes)")
+    p.add_argument("--serial")
+    p.add_argument("--build", help="fetched postmarketOS build directory (default: latest)")
+    p.add_argument("--yes", action="store_true", help="actually flash")
+    p.set_defaults(func=cmd_flash_pmos)
     p = fl.add_parser("verify", help="check the phone booted the flashed build")
     p.add_argument("--serial")
     p.add_argument("--wait", type=int, default=600, help="seconds to wait for boot")

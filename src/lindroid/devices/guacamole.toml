@@ -21,6 +21,15 @@ pmos_device = "oneplus-guacamole"
 # pmbootstrap UI (postmarketos-ui-plasma-mobile). Plasma Mobile, not Phosh:
 # user's choice for the 7 Pro.
 pmos_ui = "plasma-mobile"
+pmos_user = "user"
+# The postmarketOS ext4 is built at exactly this size (bytes of linuxroot,
+# sectors 31678464-61409274 x 4096), so it never needs resizing on the phone.
+rootfs_bytes = 121777401856
+# `lindroid flash pmos`: boot.img to boot_b, the rootfs to linuxroot, and
+# dtbo_b erased. The bootloader applies Android's dtbo overlay to the device
+# tree, which breaks the mainline kernel; the 6T (same OnePlus ABL family)
+# looped back to fastboot until dtbo was erased.
+erase = ["dtbo"]
 slot = "b"
 rootfs_partition = "linuxroot"
 

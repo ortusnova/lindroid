@@ -48,6 +48,10 @@ def flash(serial: str, partition: str, image: str) -> str:
     return _fastboot(serial, "flash", partition, image)
 
 
+def erase(serial: str, partition: str) -> str:
+    return _fastboot(serial, "erase", partition, timeout=120)
+
+
 def set_active(serial: str, slot: str) -> str:
     return _fastboot(serial, "set_active", slot, timeout=60)
 

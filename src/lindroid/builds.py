@@ -74,6 +74,40 @@ def fetch(device: Device, host: str = DEFAULT_MIRROR) -> Path:
     return dest
 
 
+PMOS_OUT = f"{TREE}/pmos/out"
+
+
+def latest_pmos(codename: str) -> Path:
+    found = [p for p in builds_dir(codename).glob("pmos-*") if (p / "build.json").exists()]
+    if not found:
+        raise BuildError(f"no fetched postmarketOS builds: run `lindroid build fetch-pmos {codename}`")
+    return max(found, key=lambda p: (p / "build.json").stat().st_mtime)
+
+
+def fetch_pmos(device: Device, host: str = DEFAULT_MIRROR) -> Path:
+    """Copy pmos/build.sh output: <codename>-boot.img and -linuxroot.img."""
+    c = device.codename
+    sums = _ssh(host, f"cat {PMOS_OUT}/{c}-SHA256SUMS")
+    by_name = {line.split()[1]: line.split()[0] for line in sums.splitlines() if line.strip()}
+    root_sha = by_name[f"{c}-linuxroot.img"]
+    meta = {
+        "distro": "postmarketos",
+        "ui": device.linux["pmos_ui"],
+        "root_uuid": _ssh(host, f"cat {PMOS_OUT}/{c}.root-uuid").strip(),
+        "pmaports": _ssh(host, f"git -C {TREE}/pmos/work/pmaports rev-parse HEAD").strip(),
+    }
+    dest = builds_dir(c) / f"pmos-{meta['ui']}-{root_sha[:12]}"
+    dest.mkdir(parents=True, exist_ok=True)
+    for kind in ("boot", "linuxroot"):
+        subprocess.run(["rsync", "-a", f"{host}:{PMOS_OUT}/{c}-{kind}.img", f"{dest}/{kind}.img"],
+                       check=True)
+    (dest / "SHA256SUMS").write_text(
+        f"{by_name[f'{c}-boot.img']}  boot.img\n{root_sha}  linuxroot.img\n")
+    verify(dest)
+    (dest / "build.json").write_text(json.dumps(meta, indent=2) + "\n")
+    return dest
+
+
 def verify(build: Path) -> None:
     result = subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=build,
                             capture_output=True, text=True)
@@ -82,7 +116,8 @@ def verify(build: Path) -> None:
 
 
 def latest(codename: str) -> Path:
-    found = sorted(p for p in builds_dir(codename).glob("*") if (p / "build.json").exists())
+    found = sorted(p for p in builds_dir(codename).glob("*")
+                   if (p / "build.json").exists() and not p.name.startswith("pmos-"))
     if not found:
         raise BuildError(f"no fetched builds for {codename}: run `lindroid build fetch {codename}`")
     return max(found, key=lambda p: int(json.loads((p / "build.json").read_text())["ro.build.date.utc"]))
