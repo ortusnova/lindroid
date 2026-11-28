@@ -10,6 +10,10 @@ slot = "a"
 # Purely a development phone: userdebug, rooted debugging, no adb prompt
 # (lineage/build.sh build guacamole --developer).
 developer = true
+# Flashed to slot a by `lindroid flash lineage`. No odm image: the build
+# leaves odm out of its A/B set. Firmware is not flashed: slot a firmware
+# already matches the build byte for byte (checked 2026-11-28, except LOGO).
+images = ["boot", "dtbo", "vbmeta", "system", "vendor"]
 
 [linux]
 distro = "postmarketos"

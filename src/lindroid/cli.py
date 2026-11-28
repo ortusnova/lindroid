@@ -8,7 +8,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from lindroid import adb, detect, devices, gpt, guard, identity, lineage, signing, state
+import json
+import time
+
+from lindroid import adb, builds, detect, devices, fastboot, flash, gpt, guard, identity, lineage, signing, state
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -189,6 +192,92 @@ def cmd_lineage_status(args: argparse.Namespace) -> int:
     return 2 if due else 0
 
 
+def cmd_build_fetch(args: argparse.Namespace) -> int:
+    dest = builds.fetch(devices.load(args.codename), args.host)
+    props = json.loads((dest / "build.json").read_text())
+    print(f"fetched and verified {dest}")
+    print(f"  {props['ro.lineage.version']} {props['ro.build.type']}, "
+          f"patch {props['ro.build.version.security_patch']}, "
+          f"debuggable={props['ro.debuggable']} adb.secure={props['ro.adb.secure']}")
+    return 0
+
+
+def _last_flash_path(serial: str) -> Path:
+    return state.phone_dir(serial) / "last-flash.json"
+
+
+def cmd_flash_lineage(args: argparse.Namespace) -> int:
+    profile, phone = _rooted_profile(args.serial)
+    build_dir = Path(args.build) if args.build else builds.latest(profile.codename)
+    p = flash.plan(profile, phone.serial, build_dir)
+    reference = flash.gate(profile, phone)
+    print(f"phone {phone.serial} ({profile.codename}), identity OK against {reference.path.name}")
+    print(f"build {build_dir.name}")
+    for partition, image in p.writes:
+        print(f"  {partition:<10} <- {image.name} ({image.stat().st_size // 2**20} MiB)")
+    print(f"then: set_active {p.slot}, reboot")
+    if not _last_flash_path(phone.serial).exists():
+        print("WARNING: lindroid has never flashed this phone. If its current OS is signed")
+        print("  with other keys, format data after this flash: `adb reboot recovery`, then")
+        print("  Factory reset -> Format data/factory reset.")
+    if not args.yes:
+        print("plan only; pass --yes to flash")
+        return 0
+    flash.execute(p, phone, fastboot)
+    _last_flash_path(phone.serial).write_text(json.dumps(
+        {"build": str(build_dir), "props": p.build, "slot": p.slot}, indent=2) + "\n")
+    print(f"rebooting; run `lindroid flash verify --serial {phone.serial}`")
+    return 0
+
+
+def _wait_for_android(serial: str, seconds: int) -> None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        phones = [p for p in detect.attached() if p.serial == serial]
+        if phones and phones[0].mode == "device":
+            phone = adb.Phone(serial)
+            if phone.getprop("sys.boot_completed") == "1":
+                return
+        time.sleep(5)
+    raise SystemExit(f"{serial} did not finish booting Android within {seconds}s")
+
+
+def cmd_flash_verify(args: argparse.Namespace) -> int:
+    # The phone is usually still booting here, so with --serial wait for it
+    # rather than requiring it to be attached already.
+    serial = args.serial or pick_phone(None).serial
+    record = json.loads(_last_flash_path(serial).read_text())
+    _wait_for_android(serial, args.wait)
+    phone = adb.Phone(serial)
+    profile = devices.load(phone.getprop("ro.lineage.device"))
+    problems = []
+    for key, want in record["props"].items():
+        got = phone.getprop(key)
+        if got != want:
+            problems.append(f"{key} is {got!r}, flashed build has {want!r}")
+    if phone.getprop("ro.boot.slot_suffix") != f"_{record['slot']}":
+        problems.append(f"booted slot {phone.getprop('ro.boot.slot_suffix')}, expected _{record['slot']}")
+    if profile.lineage.get("developer"):
+        phone._adb("root")  # restarts adbd as root
+        time.sleep(3)
+        _wait_for_android(serial, 60)
+        if phone.shell("id -u") != "0":
+            problems.append("adb root did not give a root shell")
+        for key, want in (("development_settings_enabled", "1"), ("adb_enabled", "1"),
+                          ("stay_on_while_plugged_in", "7")):
+            got = phone.shell(f"settings get global {key}")
+            if got != want:
+                problems.append(f"settings global {key} is {got!r}, expected {want!r}")
+    for problem in problems:
+        print(f"FAIL: {problem}")
+    print(f"booted {phone.getprop('ro.lineage.version')} {phone.getprop('ro.build.type')} "
+          f"on slot {phone.getprop('ro.boot.slot_suffix')}")
+    if problems:
+        return 1
+    print("flash OK; now run `lindroid identity check` and `lindroid gpt verify`")
+    return 0
+
+
 def cmd_signing_fetch(args: argparse.Namespace) -> int:
     dest = signing.fetch(args.host)
     count = sum(1 for _ in dest.glob("*.pk8"))
@@ -247,6 +336,27 @@ def build_parser() -> argparse.ArgumentParser:
     p = sig.add_parser("fetch", help="mirror the release keys from the build host")
     p.add_argument("--host", default=identity.DEFAULT_MIRROR)
     p.set_defaults(func=cmd_signing_fetch)
+
+    bld = sub.add_parser("build", help="built LineageOS images").add_subparsers(
+        dest="build_command", required=True
+    )
+    p = bld.add_parser("fetch", help="copy and verify the latest build from the build host")
+    p.add_argument("codename")
+    p.add_argument("--host", default=identity.DEFAULT_MIRROR)
+    p.set_defaults(func=cmd_build_fetch)
+
+    fl = sub.add_parser("flash", help="flash a phone").add_subparsers(
+        dest="flash_command", required=True
+    )
+    p = fl.add_parser("lineage", help="flash LineageOS to its slot (plan only without --yes)")
+    p.add_argument("--serial")
+    p.add_argument("--build", help="fetched build directory (default: latest)")
+    p.add_argument("--yes", action="store_true", help="actually flash")
+    p.set_defaults(func=cmd_flash_lineage)
+    p = fl.add_parser("verify", help="check the phone booted the flashed build")
+    p.add_argument("--serial")
+    p.add_argument("--wait", type=int, default=600, help="seconds to wait for boot")
+    p.set_defaults(func=cmd_flash_verify)
     return parser
 
 

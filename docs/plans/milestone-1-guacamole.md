@@ -59,9 +59,15 @@ Each task ends with a check that proves it, then a commit.
    work on taichi at `/mnt/nvme/lindroid/lineage-24.0`; the sync uses
    `--partial-clone` and came to 111 GiB. Remaining: the build phase and the
    p1 side.)*
-5. **Stock baseline build.** Unmodified LOS 24 `user` build, signed with our
-   keys. Flash to slot A. Check: the phone boots, and `userdata` and
-   `linuxroot` are untouched.
+5. **Stock baseline build.** Unmodified LOS 24 build, signed with our keys.
+   Flash to slot A. Check: the phone boots, and `userdata` and `linuxroot`
+   are untouched. *(done 2026-11-28 as the developer variant the user asked
+   for: userdebug, ro.debuggable=1, no adb prompt, rooted debugging seeded.
+   `lindroid build fetch` + `lindroid flash lineage --yes` wrote boot, dtbo,
+   vbmeta, system and vendor to slot a only; firmware already matched.
+   First flash with new keys needed a data format via `adb reboot recovery`
+   (the bootloader ignores `fastboot reboot recovery`). `flash verify`,
+   `identity check` and `gpt verify` pass.)*
 6. **Port the boot-selection service.** Forward-port `vendor-extra/bootselect`
    (Boot HAL service, AIDL, SELinux policy) from LOS 20 to LOS 24. Check: its
    unit tests pass in the tree, and on the phone the service switches the

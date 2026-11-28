@@ -1,0 +1,88 @@
+"""Fetch built LineageOS images from the build host and keep them verified.
+
+A fetched build is a directory:
+
+    builds/<codename>/<lineage version>-<build type>-<build date utc>/
+        <partition>.img     one per entry in the profile's lineage.images
+        SHA256SUMS          computed on the build host, checked here
+        build.json          build properties the flash step checks
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+from lindroid.devices import Device
+from lindroid.identity import DEFAULT_MIRROR
+
+TREE = "/mnt/nvme/lindroid"
+PROPS = ("ro.lineage.version", "ro.build.type", "ro.build.date.utc",
+         "ro.debuggable", "ro.adb.secure", "ro.build.version.security_patch")
+
+
+class BuildError(RuntimeError):
+    pass
+
+
+def builds_dir(codename: str) -> Path:
+    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    return base / "lindroid" / "builds" / codename
+
+
+def _ssh(host: str, command: str) -> str:
+    result = subprocess.run(["ssh", host, command], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise BuildError(f"{host}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def target_files_dir(device: Device, branch: str) -> str:
+    return (f"{TREE}/{branch}/out/target/product/{device.codename}/obj/PACKAGING/"
+            f"target_files_intermediates/{device.lineage['lunch']}-target_files")
+
+
+def parse_props(text: str) -> dict[str, str]:
+    props = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key in PROPS:
+            props[key] = value.strip()
+    return props
+
+
+def fetch(device: Device, host: str = DEFAULT_MIRROR) -> Path:
+    tf = target_files_dir(device, device.lineage["branch"])
+    images = device.lineage["images"]
+    # Properties are spread over several partitions' build.prop files (on
+    # guacamole, ro.lineage.version is in system/product/etc), so read them all.
+    props = parse_props(_ssh(host, f"find {tf}/SYSTEM {tf}/VENDOR -name build.prop -exec cat {{}} +"))
+    missing = [p for p in PROPS if p not in props]
+    if missing:
+        raise BuildError(f"build.prop lacks {missing}")
+    name = f"{props['ro.lineage.version']}-{props['ro.build.type']}-{props['ro.build.date.utc']}"
+    dest = builds_dir(device.codename) / name
+    sums = _ssh(host, f"cd {tf}/IMAGES && sha256sum " + " ".join(f"{i}.img" for i in images))
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "SHA256SUMS").write_text(sums)
+    sources = [f"{host}:{tf}/IMAGES/{i}.img" for i in images]
+    subprocess.run(["rsync", "-a", "--progress", *sources, f"{dest}/"], check=True)
+    verify(dest)
+    (dest / "build.json").write_text(json.dumps(props, indent=2) + "\n")
+    return dest
+
+
+def verify(build: Path) -> None:
+    result = subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=build,
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise BuildError(f"{build} fails its checksums: {result.stdout.strip()}")
+
+
+def latest(codename: str) -> Path:
+    found = sorted(p for p in builds_dir(codename).glob("*") if (p / "build.json").exists())
+    if not found:
+        raise BuildError(f"no fetched builds for {codename}: run `lindroid build fetch {codename}`")
+    return max(found, key=lambda p: int(json.loads((p / "build.json").read_text())["ro.build.date.utc"]))

@@ -33,6 +33,14 @@ def check_writes(device: Device, labels) -> None:
         )
 
 
+def check_slot_write(device: Device, label: str, slot: str) -> None:
+    """A dual-boot write must stay on its OS's slot: LineageOS on one slot
+    must never write the other OS's slot."""
+    check_write(device, label)
+    if not label.endswith(f"_{slot}"):
+        raise ProtectedPartition(f"refusing to write {label!r}: not on slot {slot}")
+
+
 def edl_package_writes(rawprogram: Path) -> list[str]:
     """Labels an EDL rawprogram*.xml programs or erases, in file order."""
     root = ET.parse(rawprogram).getroot()
