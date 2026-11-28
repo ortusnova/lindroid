@@ -22,6 +22,8 @@
 #   BUILD_JOBS     build parallelism     (default nproc)
 #   MIN_FREE_GB    disk guard            (default 150 for sync, 250 for build)
 #   CCACHE_GB      ccache cap            (default 50)
+#   BUILD_TARGETS  what `build` makes    (default target-files-package; set
+#                  module names to compile just those, e.g. while porting)
 #
 # The tree lives outside this repository on purpose: it is hundreds of GB and
 # takes hours to fetch, and a checkout of this repo is disposable.
@@ -304,7 +306,7 @@ phase_build() {
         ccache -M ${CCACHE_GB}G >/dev/null &&
         source build/envsetup.sh &&
         lunch lineage_${device}-${release}-${variant} &&
-        m -j$BUILD_JOBS target-files-package"
+        m -j$BUILD_JOBS ${BUILD_TARGETS:-target-files-package}"
     echo ">>> built lineage_${device}-${release}-${variant}"
 }
 

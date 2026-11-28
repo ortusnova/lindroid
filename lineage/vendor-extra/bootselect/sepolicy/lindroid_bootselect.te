@@ -1,0 +1,17 @@
+type lindroid_bootselect, domain, coredomain;
+type lindroid_bootselect_exec, system_file_type, exec_type, file_type;
+type lindroid_bootselect_service, service_manager_type;
+system_internal_prop(lindroid_bootselect_pending_prop)
+
+init_daemon_domain(lindroid_bootselect)
+binder_use(lindroid_bootselect)
+add_service(lindroid_bootselect, lindroid_bootselect_service)
+binder_call(platform_app, lindroid_bootselect)
+binder_call(lindroid_bootselect, platform_app)
+binder_call(lindroid_bootselect, system_server)
+hal_client_domain(lindroid_bootselect, hal_bootctl)
+set_prop(lindroid_bootselect, lindroid_bootselect_pending_prop)
+
+allow platform_app lindroid_bootselect_service:service_manager find;
+allow lindroid_bootselect permission_service:service_manager find;
+allow lindroid_bootselect package_native_service:service_manager find;

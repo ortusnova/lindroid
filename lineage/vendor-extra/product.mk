@@ -3,6 +3,13 @@
 # vendor/extra/product.mk when it exists. That is LineageOS's sanctioned hook,
 # so nothing upstream is modified and a re-lock never carries a patch.
 
+# Dual-boot OS selection (vendor/extra/bootselect): a system_ext service that
+# sets the active slot through the boot HAL for the SystemUI power menu.
+# In every build, stock and developer alike.
+PRODUCT_SOONG_NAMESPACES += vendor/extra/bootselect
+PRODUCT_PACKAGES += lindroid-bootselect
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/extra/bootselect/sepolicy
+
 # Developer mode, gated on LINDROID_DEVELOPER_MODE, which build.sh exports
 # only for `build DEVICE --developer`. All or nothing: a half-developer image
 # is the confusing kind.

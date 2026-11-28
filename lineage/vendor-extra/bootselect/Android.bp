@@ -1,0 +1,55 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+aidl_interface {
+    name: "lindroid_bootselect_aidl",
+    srcs: ["aidl/**/*.aidl"],
+    local_include_dir: "aidl",
+    unstable: true,
+    backend: {
+        java: {
+            platform_apis: true,
+        },
+        cpp: {
+            enabled: false,
+        },
+        ndk: {
+            enabled: true,
+        },
+    },
+}
+
+cc_binary {
+    name: "lindroid-bootselect",
+    srcs: ["bootselect.cpp"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    shared_libs: [
+        // AIDL boot HAL (android.hardware.boot-service.qti on sm8150); the 6T
+        // on LineageOS 20 used the HIDL android.hardware.boot@1.0.
+        "android.hardware.boot-V1-ndk",
+        "lindroid_bootselect_aidl-ndk",
+        "libbase",
+        "libbinder",
+        "libbinder_ndk",
+        "liblog",
+        "libutils",
+        "packagemanager_aidl-cpp",
+    ],
+    init_rc: ["bootselect.rc"],
+    // Must stay on the partition whose file_contexts labels it: product.mk
+    // adds the policy with SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS, which writes the
+    // rule into system_ext_file_contexts. On the 6T a PRODUCT dir put it in
+    // product_file_contexts, which labels nothing when /product and
+    // /system_ext live inside the system image (true on guacamole too), and
+    // init refused to start the unlabeled binary.
+    system_ext_specific: true,
+}
+
+cc_test {
+    name: "lindroid-bootselect-test",
+    srcs: ["tests/bootselect_test.cpp"],
+    local_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    host_supported: true,
+}
