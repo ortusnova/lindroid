@@ -43,7 +43,16 @@ def _run(*cmd: str) -> str:
     return result.stdout
 
 
+# adb's "device:" field is ro.product.device, which OnePlus device trees
+# override with a marketing name (guacamole reports "OnePlus7Pro"). Only
+# ro.lineage.device reliably carries the codename.
+def resolve_codename(phone: Attached, run=_run) -> Attached:
+    if phone.mode not in ("device", "recovery"):
+        return phone
+    codename = run("adb", "-s", phone.serial, "shell", "getprop", "ro.lineage.device").strip()
+    return Attached(phone.serial, phone.mode, codename or phone.codename)
+
+
 def attached() -> list[Attached]:
-    return parse_adb_devices(_run("adb", "devices", "-l")) + parse_fastboot_devices(
-        _run("fastboot", "devices")
-    )
+    adb = [resolve_codename(p) for p in parse_adb_devices(_run("adb", "devices", "-l"))]
+    return adb + parse_fastboot_devices(_run("fastboot", "devices"))

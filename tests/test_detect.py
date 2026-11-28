@@ -1,4 +1,22 @@
-from lindroid.detect import Attached, parse_adb_devices, parse_fastboot_devices
+from lindroid.detect import (
+    Attached,
+    parse_adb_devices,
+    parse_fastboot_devices,
+    resolve_codename,
+)
+
+
+def test_marketing_name_is_replaced_by_lineage_codename():
+    phone = Attached("56c40c48", "device", "OnePlus7Pro")
+    run = lambda *cmd: "guacamole\r\n" if cmd[-1] == "ro.lineage.device" else ""
+    assert resolve_codename(phone, run) == Attached("56c40c48", "device", "guacamole")
+
+
+def test_sideload_mode_is_not_queried():
+    phone = Attached("56c40c48", "sideload", None)
+    def run(*cmd):
+        raise AssertionError("adb shell is not available in sideload")
+    assert resolve_codename(phone, run) == phone
 
 
 def test_adb_reports_codename_from_device_field():
