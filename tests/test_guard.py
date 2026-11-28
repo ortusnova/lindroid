@@ -10,6 +10,21 @@ def test_every_profile_protects_keystore_and_modem_efs():
         assert {"keystore", "persist", "modemst1", "modemst2", "fsg"} <= d.protected
 
 
+# Firmware images the lineage_guacamole build produces (out/target/product/
+# guacamole/*.img, 2026-11-28). Firmware is the same on every phone and must
+# stay writable; storsec was once misfiled as identity.
+SM8150_FIRMWARE = {
+    "LOGO", "abl", "aop", "bluetooth", "cmnlib", "cmnlib64", "devcfg", "dsp",
+    "hyp", "keymaster", "modem", "qupfw", "storsec", "tz", "xbl", "xbl_config",
+}
+
+
+def test_no_firmware_partition_is_listed_as_identity():
+    for d in devices.all_devices():
+        firmware = {f"{n}{s}" for n in SM8150_FIRMWARE for s in ("", "_a", "_b")}
+        assert not d.protected & firmware, d.codename
+
+
 def test_static_and_live_classes_do_not_overlap():
     for d in devices.all_devices():
         assert not set(d.identity["static"]) & set(d.identity["live"])
