@@ -13,3 +13,13 @@ distro = "postmarketos"
 pmos_device = "oneplus-guacamole"
 slot = "b"
 rootfs_partition = "linuxroot"
+
+# Dual-boot layout on UFS LUN 0: stock userdata is split in place, LineageOS
+# keeps the front half and linuxroot takes the rest of the LUN.
+[gpt]
+lun = "sda"
+sector_size = 4096
+data_partition = "userdata"
+rootfs_partition = "linuxroot"
+data_first = 1945992
+data_share = 0.5

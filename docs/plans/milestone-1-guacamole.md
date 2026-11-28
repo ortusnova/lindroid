@@ -25,7 +25,9 @@ Each task ends with a check that proves it, then a commit.
 2. **Import the 7 Pro state.** Move `install-lineage.sh` logic and the GPT
    plan into `lindroid` (GPT files are small and belong in git; the backup
    and zips stay outside). Check: `lindroid gpt verify` reads the live GPT and
-   matches the plan byte for byte.
+   matches the plan byte for byte. *(done: layout rules live in the profile;
+   exact per-serial tables live in `~/.local/share/lindroid/phones/<serial>/`
+   because they hold device-unique GUIDs)*
 3. **Pinned LOS 24 manifest.** `local_manifest.xml` for guacamole pinned to
    commits: `device/oneplus/guacamole`, `device/oneplus/sm8150-common`,
    `hardware/oneplus`, `hardware/oplus`, `kernel/oneplus/sm8150`, and the

@@ -15,6 +15,7 @@ class Device:
     role: str
     lineage: dict
     linux: dict
+    gpt: dict | None = None
 
 
 class UnknownDevice(LookupError):
@@ -40,6 +41,7 @@ def load(codename: str) -> Device:
                 role=data["role"],
                 lineage=data["lineage"],
                 linux=data["linux"],
+                gpt=data.get("gpt"),
             )
     raise UnknownDevice(codename)
 
