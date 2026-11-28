@@ -14,6 +14,10 @@ def test_seven_series_run_lineage_24_and_postmarketos():
         assert d.linux["distro"] == "postmarketos"
 
 
+def test_seven_pro_runs_plasma_mobile():
+    assert devices.load("guacamole").linux["pmos_ui"] == "plasma-mobile"
+
+
 def test_every_profile_puts_lineage_and_linux_on_different_slots():
     for d in devices.all_devices():
         assert {d.lineage["slot"], d.linux["slot"]} == {"a", "b"}

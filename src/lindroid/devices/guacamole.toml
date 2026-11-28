@@ -18,6 +18,9 @@ images = ["boot", "dtbo", "vbmeta", "system", "vendor"]
 [linux]
 distro = "postmarketos"
 pmos_device = "oneplus-guacamole"
+# pmbootstrap UI (postmarketos-ui-plasma-mobile). Plasma Mobile, not Phosh:
+# user's choice for the 7 Pro.
+pmos_ui = "plasma-mobile"
 slot = "b"
 rootfs_partition = "linuxroot"
 

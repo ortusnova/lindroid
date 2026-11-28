@@ -75,8 +75,9 @@ Each task ends with a check that proves it, then a commit.
 7. **Port the SystemUI power menu.** Forward-port
    `0001-systemui-dualboot-power-menu.patch`. Check: the power menu offers
    "Reboot to postmarketOS" and the choice persists across normal reboots.
-8. **postmarketOS on slot B.** Build `oneplus-guacamole` with pmbootstrap,
-   rootfs on `linuxroot`, boot image on `boot_b`. Check: slot B boots pmOS and
+8. **postmarketOS on slot B.** Build `oneplus-guacamole` with pmbootstrap and
+   the **Plasma Mobile** UI (not Phosh), rootfs on `linuxroot`, boot image on
+   `boot_b`. Check: slot B boots pmOS and
    LOS on slot A still boots.
 9. **Linux-side power menu.** A pmOS reboot action that selects slot A.
    Check: a full A, B, A, B cycle that passes on hardware.
