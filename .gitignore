@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.codegraph/
+.engram/
+
+# Large downloads and build outputs. Images, zips and partition backups never
+# belong in git; keep them under these paths.
+downloads/
+out/
+backups/
+*.img
+*.img.xz
+*.zip
+*.apk
+*.apkm

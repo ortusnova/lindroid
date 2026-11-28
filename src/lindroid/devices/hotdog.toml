@@ -1,0 +1,16 @@
+name = "OnePlus 7T Pro"
+codename = "hotdog"
+soc = "sm8150"
+role = "planned"
+
+[lineage]
+branch = "lineage-24.0"
+lunch = "lineage_hotdog"
+slot = "a"
+
+[linux]
+distro = "postmarketos"
+# No device-oneplus-hotdog package in pmaports as of 2026-09; it may need one.
+pmos_device = "oneplus-hotdog"
+slot = "b"
+rootfs_partition = "linuxroot"

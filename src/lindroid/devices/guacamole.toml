@@ -1,0 +1,15 @@
+name = "OnePlus 7 Pro"
+codename = "guacamole"
+soc = "sm8150"
+role = "primary"
+
+[lineage]
+branch = "lineage-24.0"
+lunch = "lineage_guacamole"
+slot = "a"
+
+[linux]
+distro = "postmarketos"
+pmos_device = "oneplus-guacamole"
+slot = "b"
+rootfs_partition = "linuxroot"
