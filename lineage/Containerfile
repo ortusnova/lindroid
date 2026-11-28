@@ -4,14 +4,20 @@
 # the host and are bind-mounted in, so rebuilding the image never costs a
 # re-sync and `podman rmi` can never destroy the tree.
 #
-# Ubuntu 24.04, pinned by digest (the tag moves on every point release). It is
-# the distribution the LineageOS build guide targets, so its package list
-# applies verbatim. lineage-21 and later need no ncurses5 and bundle their own
-# JDK, so the constraints that kept the LOS 20 image on Debian bookworm are
-# gone.
-FROM docker.io/library/ubuntu@sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a
+# Ubuntu 26.04 LTS (26.04.1), pinned by digest (the tag moves on every point
+# release). The current LTS, supported to 2031; the LineageOS build guide
+# covers it (with libxml2-16 for libxml2). Not 26.10: an interim release with
+# about 9 months of support would keep this pin stale.
+#
+# The host distribution matters less than it looks: AOSP builds with the
+# clang, JDK and build tools under prebuilts/. Those prebuilts link against an
+# older glibc, and glibc is backward compatible, so a newer host is the safe
+# direction. lineage-21+ needs no ncurses5, so the constraints that kept the
+# LOS 20 image on Debian bookworm are gone.
+FROM docker.io/library/ubuntu@sha256:0d5255be560e2d2ddcfbfda88549e9e815ef29e7cd7fc62183d5709e6e2963c6
 
-# The LineageOS wiki package list for lineage-21+, plus:
+# The LineageOS wiki package list for lineage-21+ (libxml2-16 is the 26.04
+# name for libxml2), plus:
 #   openssh-client  the manifest declares an ssh remote ("private"), and repo
 #                   sets up an ssh ControlMaster for it even though no project
 #                   uses it; without ssh, `repo sync` dies at once.
@@ -24,7 +30,7 @@ RUN set -eux; \
         bc bison build-essential ca-certificates ccache curl erofs-utils flex \
         g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
         lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
-        libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop \
+        libsdl1.2-dev libssl-dev libxml2-16 libxml2-utils lz4 lzop \
         openssh-client pngcrush procps protobuf-compiler python-is-python3 \
         python3 python3-protobuf rsync schedtool squashfs-tools unzip \
         xsltproc xxd zip zlib1g-dev; \
