@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from lindroid import adb, detect, devices, gpt, guard, identity, lineage, state
+from lindroid import adb, detect, devices, gpt, guard, identity, lineage, signing, state
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -189,6 +189,13 @@ def cmd_lineage_status(args: argparse.Namespace) -> int:
     return 2 if due else 0
 
 
+def cmd_signing_fetch(args: argparse.Namespace) -> int:
+    dest = signing.fetch(args.host)
+    count = sum(1 for _ in dest.glob("*.pk8"))
+    print(f"release keys verified on {args.host} and mirrored to {dest} ({count} .pk8)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lindroid", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -233,6 +240,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p = lin.add_parser("status", help="compare our locks with upstream security bumps")
     p.set_defaults(func=cmd_lineage_status)
+
+    sig = sub.add_parser("signing", help="LineageOS release keys").add_subparsers(
+        dest="signing_command", required=True
+    )
+    p = sig.add_parser("fetch", help="mirror the release keys from the build host")
+    p.add_argument("--host", default=identity.DEFAULT_MIRROR)
+    p.set_defaults(func=cmd_signing_fetch)
     return parser
 
 

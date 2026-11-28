@@ -9,6 +9,7 @@
 #                               cut every project at CUT (ISO 8601) into
 #                               lineage/locks/<branch>/ (needs a floating sync)
 #   lineage/build.sh checkout   sync the tree to the committed lock
+#   lineage/build.sh keys       generate the release keys (once, ever)
 #   lineage/build.sh build DEVICE
 #                               lunch + m target-files-package (user variant)
 #
@@ -179,10 +180,59 @@ phase_checkout() {
     python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
 }
 
+# Release keys, generated once with LineageOS's lineage-priv-template, which
+# also writes keys.mk so the build signs everything (APKs, APEX containers and
+# payloads) itself. The master copy lives outside the disposable tree.
+# Generating new keys later forces a userdata wipe on every phone running the
+# old ones, so this refuses to overwrite.
+KEYS_STORE="${LINDROID_KEYS:-$HOME/.local/share/lindroid/signing/release}"
+KEYS_TREE="vendor/lineage-priv/keys"
+KEYS_SUBJECT="/C=US/O=ortusnova/OU=lindroid/CN=lindroid release"
+KEYS_SUBJECT_CN="CN=lindroid release"
+
+phase_keys() {
+    [ ! -e "$KEYS_STORE" ] || die "$KEYS_STORE exists; keys are generated once and never replaced"
+    [ ! -e "$WORK/$KEYS_TREE" ] || die "$WORK/$KEYS_TREE exists; remove it only if it is not the master copy"
+    mkdir -p "$WORK/vendor/lineage-priv"
+    cp -r "$WORK/lineage/scripts/lineage-priv-template" "$WORK/$KEYS_TREE"
+    sed -i "s|'/C=US/ST=California[^']*'|'$KEYS_SUBJECT'|" "$WORK/$KEYS_TREE/make_key.sh"
+    grep -q "$KEYS_SUBJECT" "$WORK/$KEYS_TREE/make_key.sh" || die "could not set the key subject"
+    # make_key always exits 1 (an EXIT trap), so keys.sh's status is
+    # meaningless; keys.py checks the output instead.
+    in_container "cd $KEYS_TREE && ./keys.sh </dev/null" || true
+    python3 "$HERE/keys.py" verify "$WORK/$KEYS_TREE" "$WORK" "$KEYS_SUBJECT_CN"
+    mkdir -p "$(dirname "$KEYS_STORE")"
+    chmod 700 "$(dirname "$KEYS_STORE")"
+    cp -a "$WORK/$KEYS_TREE" "$KEYS_STORE"
+    ( cd "$KEYS_STORE" && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort \
+        | xargs sha256sum > SHA256SUMS )
+    chmod -R go= "$KEYS_STORE"
+    find "$KEYS_STORE" -type f -exec chmod 400 {} +
+    echo ">>> generated $(ls "$KEYS_STORE"/*.pk8 | wc -l) keys into $KEYS_STORE"
+    echo ">>> mirror them now: on p1, run \`lindroid signing fetch\`"
+}
+
+# Verify the master copy, install it into the tree, and refuse a lock whose
+# template knows an APEX override our keys.mk does not (it would build signed
+# with the test key).
+install_keys() {
+    [ -f "$KEYS_STORE/SHA256SUMS" ] || die "no release keys at $KEYS_STORE (run: $0 keys)"
+    ( cd "$KEYS_STORE" && sha256sum --quiet -c SHA256SUMS ) || die "release keys fail their checksums"
+    python3 "$HERE/keys.py" verify "$KEYS_STORE" "$WORK" "$KEYS_SUBJECT_CN"
+    local missing
+    missing="$(comm -23 \
+        <(grep -o ':[^ ]*override' "$WORK/lineage/scripts/lineage-priv-template/keys.mk" | sort -u) \
+        <(grep -o ':[^ ]*override' "$KEYS_STORE/keys.mk" | sort -u))"
+    [ -z "$missing" ] || die "the locked template needs keys we lack: $missing"
+    mkdir -p "$WORK/vendor/lineage-priv"
+    rsync -a --delete --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= "$KEYS_STORE/" "$WORK/$KEYS_TREE/"
+}
+
 phase_build() {
     local device="${1:?usage: build DEVICE}" release
     check_disk "${MIN_FREE_GB:-250}"
     python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
+    install_keys
     # Android 15+ lunch takes a release config. LineageOS ships exactly one
     # per branch under vendor/lineage/release/flag_values (cp2a on 24.0).
     release="$(ls "$WORK/vendor/lineage/release/flag_values")"
@@ -206,6 +256,7 @@ case "${1:-}" in
     sync)     single_instance; phase_sync ;;
     lock)     single_instance; shift; phase_lock "$@" ;;
     checkout) single_instance; phase_checkout ;;
+    keys)     single_instance; phase_keys ;;
     build)    single_instance; shift; phase_build "$@" ;;
-    *) echo "usage: $0 image|doctor|sync|lock CUT REASON|checkout|build DEVICE" >&2; exit 64 ;;
+    *) echo "usage: $0 image|doctor|sync|lock CUT REASON|checkout|keys|build DEVICE" >&2; exit 64 ;;
 esac
