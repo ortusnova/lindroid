@@ -1,0 +1,47 @@
+# pmbootstrap in a rootless podman container, so building postmarketOS needs
+# no sudo on the build host.
+#
+# pmbootstrap wants a normal user with sudo; inside the container "root" is
+# only root of the user namespace, so passwordless sudo here grants nothing on
+# the host. It needs no loop devices because lindroid runs
+# `pmbootstrap install --no-image` and builds the filesystem itself with
+# `mkfs.ext4 -d` (pmos/build.sh). arm64 binaries run through qemu-user. On
+# kernel 7.3 binfmt_misc is per user namespace, so pmbootstrap registers and
+# later unregisters its handler inside the container's namespace only; the
+# build host's own handlers are untouched (checked on taichi 2026-11-28).
+FROM docker.io/library/ubuntu@sha256:0d5255be560e2d2ddcfbfda88549e9e815ef29e7cd7fc62183d5709e6e2963c6
+
+RUN set -eux; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        android-sdk-libsparse-utils ca-certificates e2fsprogs git kmod kpartx openssl \
+        procps python3 rsync sudo util-linux uuid-runtime xz-utils; \
+    rm -rf /var/lib/apt/lists/*
+
+# pmbootstrap pinned by tag and commit.
+# patches/ holds what a rootless container needs and nothing else: 0001
+# makes each chroot's /dev a recursive bind of the container's /dev when
+# PMB_ROOTLESS_DEV=1, because a user namespace can neither mknod nor use
+# device nodes from a tmpfs it mounted (checked 2026-11-28: a chrooted
+# `echo > /dev/null` fails that way and works through an rbind).
+ARG PMB_TAG=3.12.1
+ARG PMB_COMMIT=7d23010a125ca7386fec4e390d14128b6c24d266
+COPY patches /opt/pmbootstrap-patches
+RUN set -eux; \
+    git clone -q --depth 1 -b "$PMB_TAG" https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git /opt/pmbootstrap; \
+    test "$(git -C /opt/pmbootstrap rev-parse HEAD)" = "$PMB_COMMIT"; \
+    git -C /opt/pmbootstrap apply /opt/pmbootstrap-patches/*.patch; \
+    ln -s /opt/pmbootstrap/pmbootstrap.py /usr/local/bin/pmbootstrap
+ENV PMB_ROOTLESS_DEV=1
+
+# The build user. build.sh runs with --userns=keep-id, so this uid is the
+# invoking host user and files it writes are owned by them.
+ARG UID=1000
+RUN set -eux; \
+    userdel -r ubuntu 2>/dev/null || true; \
+    useradd -m -u "$UID" -s /bin/bash builder; \
+    echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder; \
+    chmod 0440 /etc/sudoers.d/builder
+USER builder
+WORKDIR /home/builder

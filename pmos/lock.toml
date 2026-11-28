@@ -1,0 +1,8 @@
+# pmaports pin for lindroid's postmarketOS builds. v26.06 is the stable
+# release with prebuilt packages for oneplus-guacamole (kernel
+# linux-postmarketos-qcom-sm8150 6.17.0, Plasma Mobile 6); v26.12 had no
+# binary repository yet and edge (main) moves daily. Binary packages still
+# come from the v26.06 mirror, which receives stable updates.
+branch = "v26.06"
+commit = "b72b1699328f7ecb9aa171e29b755d5f02875e76"
+locked_at = "2026-11-28"

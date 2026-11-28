@@ -1,0 +1,44 @@
+diff --git a/pmb/chroot/mount.py b/pmb/chroot/mount.py
+index 3b9293f..9e7098b 100644
+--- a/pmb/chroot/mount.py
++++ b/pmb/chroot/mount.py
+@@ -109,6 +109,17 @@ def mount_dev_tmpfs(chroot: Chroot = Chroot.native()) -> None:
+     if pmb.helpers.mount.ismount(dev):
+         return
+ 
++    # lindroid: in a rootless container, device nodes can neither be created
++    # (mknod) nor used from a tmpfs mounted inside the user namespace, even
++    # when the real node is bind-mounted over it. A recursive bind of the
++    # container's own /dev works (it is what apk does for its scripts), and
++    # already carries null, zero, full, random, urandom, tty, ptmx, pts, shm
++    # and the fd/stdin/stdout/stderr links.
++    if os.environ.get("PMB_ROOTLESS_DEV") == "1":
++        pmb.helpers.run.root(["mkdir", "-p", dev])
++        pmb.helpers.run.root(["mount", "--rbind", "/dev", dev])
++        return
++
+     # Create the $chroot/dev folder and mount tmpfs there
+     pmb.helpers.run.root(["mkdir", "-p", dev])
+     pmb.helpers.run.root(["mount", "-t", "tmpfs", "-o", "size=1M,noexec,dev", "tmpfs", dev])
+diff --git a/pmb/helpers/mount.py b/pmb/helpers/mount.py
+index 7e20cef..5d4f958 100644
+--- a/pmb/helpers/mount.py
++++ b/pmb/helpers/mount.py
+@@ -102,8 +102,15 @@ def umount_all_list(prefix: Path, source: Path = Path("/proc/mounts")) -> list[P
+ 
+ def umount_all(folder: Path) -> None:
+     """Umount all folders that are mounted inside a given folder."""
+-    for mountpoint in umount_all_list(folder):
+-        pmb.helpers.run.root(["umount", mountpoint])
++    # lindroid: a path can carry stacked mounts (rootless podman --privileged
++    # binds each /dev node twice, and an rbind of /dev copies both), so it is
++    # listed more than once and one umount does not clear it. Unmount each
++    # path until it is no longer a mount point.
++    for mountpoint in dict.fromkeys(umount_all_list(folder)):
++        for _ in range(8):
++            if not ismount(mountpoint):
++                break
++            pmb.helpers.run.root(["umount", mountpoint])
+         if ismount(mountpoint):
+             raise RuntimeError(f"Failed to umount: {mountpoint}")
+ 
