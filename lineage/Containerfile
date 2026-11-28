@@ -1,0 +1,47 @@
+# Toolchain image for building LineageOS 24 (Android 17).
+#
+# The image holds only the toolchain. The source tree, out/ and ccache live on
+# the host and are bind-mounted in, so rebuilding the image never costs a
+# re-sync and `podman rmi` can never destroy the tree.
+#
+# Ubuntu 24.04, pinned by digest (the tag moves on every point release). It is
+# the distribution the LineageOS build guide targets, so its package list
+# applies verbatim. lineage-21 and later need no ncurses5 and bundle their own
+# JDK, so the constraints that kept the LOS 20 image on Debian bookworm are
+# gone.
+FROM docker.io/library/ubuntu@sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a
+
+# The LineageOS wiki package list for lineage-21+, plus:
+#   openssh-client  the manifest declares an ssh remote ("private"), and repo
+#                   sets up an ssh ControlMaster for it even though no project
+#                   uses it; without ssh, `repo sync` dies at once.
+#   python3, python-is-python3, unzip, procps, ca-certificates
+#                   assumed present by repo and the build scripts.
+RUN set -eux; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        bc bison build-essential ca-certificates ccache curl erofs-utils flex \
+        g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
+        lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
+        libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop \
+        openssh-client pngcrush procps protobuf-compiler python-is-python3 \
+        python3 python3-protobuf rsync schedtool squashfs-tools unzip \
+        xsltproc xxd zip zlib1g-dev; \
+    rm -rf /var/lib/apt/lists/*
+
+# The repo launcher, pinned by tag and verified by hash. It only bootstraps:
+# the real git-repo is fetched into .repo/repo at init and pinned there with
+# --repo-rev (build.sh checks the resulting commit).
+ARG REPO_VERSION=v2.74.1
+ARG REPO_SHA256=34adaa763e3e87cee4d19f426d77163e21c96e6a9aa2fd74b83b1854162b33c3
+RUN set -eux; \
+    curl -fsSL -o /usr/local/bin/repo \
+        "https://raw.githubusercontent.com/GerritCodeReview/git-repo/${REPO_VERSION}/repo"; \
+    echo "${REPO_SHA256}  /usr/local/bin/repo" | sha256sum -c -; \
+    chmod 0755 /usr/local/bin/repo
+
+# No USER: build.sh runs the image as the invoking host user (keep-id under
+# rootless podman), so everything written into the tree is owned by that user
+# on any machine. HOME is supplied at runtime, inside the mount.
+WORKDIR /aosp

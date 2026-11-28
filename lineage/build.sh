@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+#
+# Build LineageOS 24 in a podman container on the build host (taichi).
+#
+#   lineage/build.sh image      build the toolchain image
+#   lineage/build.sh doctor     check disk, runtime and uid mapping
+#   lineage/build.sh sync       repo init + sync at branch tips (floating)
+#   lineage/build.sh lock CUT REASON
+#                               cut every project at CUT (ISO 8601) into
+#                               lineage/locks/<branch>/ (needs a floating sync)
+#   lineage/build.sh checkout   sync the tree to the committed lock
+#   lineage/build.sh build DEVICE
+#                               lunch + m target-files-package (user variant)
+#
+# Environment:
+#   LINDROID_WORK  tree + out/ + ccache  (default /mnt/nvme/lindroid/<branch>)
+#   SYNC_JOBS      repo sync parallelism (default 8)
+#   BUILD_JOBS     build parallelism     (default nproc)
+#   MIN_FREE_GB    disk guard            (default 150 for sync, 250 for build)
+#   CCACHE_GB      ccache cap            (default 50)
+#
+# The tree lives outside this repository on purpose: it is hundreds of GB and
+# takes hours to fetch, and a checkout of this repo is disposable.
+
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BRANCH="lineage-24.0"
+WORK="${LINDROID_WORK:-/mnt/nvme/lindroid/$BRANCH}"
+SYNC_JOBS="${SYNC_JOBS:-8}"
+BUILD_JOBS="${BUILD_JOBS:-$(nproc)}"
+CCACHE_GB="${CCACHE_GB:-50}"
+IMAGE_TAG="localhost/lindroid-lineage:$(sha256sum "$HERE/Containerfile" | cut -c1-12)"
+MANIFEST_URL="https://github.com/LineageOS/android.git"
+REPO_REV="v2.74.1"
+REPO_COMMIT="83eb32ef8758d5f89bdc7237b7513e40cadd1409"
+LOCK_DIR="$HERE/locks/$BRANCH"
+
+die() { echo "build.sh: $*" >&2; exit 1; }
+
+# Rootless podman: --userns=keep-id maps the host uid to the same uid inside,
+# so every file the container writes into the tree is owned by the invoking
+# user. Adding --user on top fights keep-id.
+#
+# --pids-limit: podman's default of 2048 is hit deep into the Java half of the
+# build (dozens of parallel r8/d8 JVMs) and fails as "unable to create native
+# thread", which reads like memory exhaustion and is not.
+# --shm-size: the 63 MB default was never chosen by anyone; Java tooling uses
+# shared memory.
+# --network=none except for sync: a build must not reach the network.
+in_container() {
+    podman run --rm --pull=never -i \
+        --network="${NETWORK:-none}" \
+        --pids-limit=32768 \
+        --shm-size=2g \
+        --userns=keep-id \
+        -v "$WORK":/aosp:z \
+        -v "$HERE":/port:ro \
+        -e HOME=/aosp/.home \
+        -e USE_CCACHE=1 \
+        -e CCACHE_EXEC=/usr/bin/ccache \
+        -e CCACHE_DIR=/aosp/.ccache \
+        -w /aosp \
+        "$IMAGE_TAG" \
+        /bin/bash -c "$1"
+}
+# Not `bash -euo pipefail -c`: build/envsetup.sh reads unset variables and
+# returns non-zero in places strict mode treats as fatal. Callers chain with &&.
+
+check_disk() {
+    local need=$1 free_gb
+    mkdir -p "$WORK"
+    free_gb=$(df -BG --output=avail "$WORK" | tail -1 | tr -dc '0-9')
+    echo ">>> $WORK has ${free_gb} GB free (need $need GB)"
+    [ "$free_gb" -ge "$need" ] || die "not enough free space at $WORK (set MIN_FREE_GB to override)"
+}
+
+# One run per tree. Two soong processes collide on out/.lock; the second dies
+# after 10 s while the first keeps going, and a shared log redirect hides it.
+single_instance() {
+    mkdir -p "$WORK"
+    exec 9>"$WORK/.build.lock"
+    flock -n 9 || die "another run owns $WORK"
+}
+
+# repo refuses to init without a git identity. The [filter "lfs"] block is
+# what `git lfs install` writes; without it LFS files (the prebuilt WebView
+# APKs) are silently not created and the build fails much later.
+seed_home() {
+    mkdir -p "$WORK/.home" "$WORK/.ccache"
+    cat > "$WORK/.home/.gitconfig" <<'EOF'
+[user]
+	name = lindroid builder
+	email = builder@localhost
+[color]
+	ui = false
+[advice]
+	detachedHead = false
+[filter "lfs"]
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+	process = git-lfs filter-process
+	required = true
+EOF
+}
+
+phase_image() {
+    podman image exists "$IMAGE_TAG" && { echo ">>> $IMAGE_TAG already built"; return; }
+    podman build -t "$IMAGE_TAG" -f "$HERE/Containerfile" "$HERE"
+}
+
+phase_doctor() {
+    check_disk "${MIN_FREE_GB:-150}"
+    podman image exists "$IMAGE_TAG" || die "image $IMAGE_TAG missing; run: $0 image"
+    local probe="$WORK/.doctor-probe"
+    echo host > "$probe"
+    in_container 'test "$(cat /aosp/.doctor-probe)" = host && echo container >> /aosp/.doctor-probe' \
+        || { rm -f "$probe"; die "container cannot read and write the tree"; }
+    [ "$(stat -c %U "$probe")" = "$(id -un)" ] \
+        || { rm -f "$probe"; die "container wrote files as $(stat -c %U "$probe"), not $(id -un)"; }
+    rm -f "$probe"
+    in_container 'echo "    repo:  $(repo --version 2>/dev/null | grep launcher)"; echo "    git:   $(git --version)"; echo "    glibc: $(ldd --version | head -1)"'
+    echo ">>> doctor OK: $(id -un) owns what the container writes in $WORK"
+}
+
+# --partial-clone --clone-filter=blob:none fetches every commit and tree but
+# file contents only for what is checked out. The lock needs commit history
+# (to cut by time); it never needs old file contents.
+repo_init() {
+    NETWORK=host in_container "repo init -u '$MANIFEST_URL' -b '$BRANCH' --repo-rev='$REPO_REV' \
+        --git-lfs --no-clone-bundle --partial-clone --clone-filter=blob:none $*"
+    in_container "test \"\$(git -C .repo/repo rev-parse HEAD)\" = '$REPO_COMMIT'" \
+        || die ".repo/repo is not git-repo $REPO_REV"
+}
+
+# Re-running repo sync is safe and resumes where it stopped. The first full
+# sync of lineage-24.0 (2026-11-28) fetched everything, then failed checking
+# out prebuilts/module_sdk/Bluetooth ("Cannot initialize work tree"); the same
+# project synced cleanly on its own, so the failure was transient. Run every
+# project to the end, then retry what failed.
+repo_sync() {
+    local attempt
+    for attempt in 1 2 3; do
+        NETWORK=host in_container "repo sync -c -j$SYNC_JOBS --no-tags --no-clone-bundle --retry-fetches=3" \
+            && return 0
+        echo ">>> repo sync attempt $attempt failed; retrying" >&2
+    done
+    die "repo sync failed 3 times"
+}
+
+phase_sync() {
+    check_disk "${MIN_FREE_GB:-150}"
+    seed_home
+    repo_init
+    mkdir -p "$WORK/.repo/local_manifests"
+    cp "$HERE/local_manifests/"*.xml "$WORK/.repo/local_manifests/"
+    repo_sync
+    echo ">>> floating sync of $BRANCH complete"
+}
+
+phase_lock() {
+    local cut="${1:?usage: lock CUT REASON}" reason="${2:?usage: lock CUT REASON}"
+    [ -d "$WORK/.repo/local_manifests" ] || die "lock needs a floating sync (run: $0 sync)"
+    in_container "repo manifest -o /aosp/.lock-merged.xml && repo manifest -r -o /aosp/.lock-resolved.xml"
+    mkdir -p "$LOCK_DIR"
+    python3 "$HERE/lock.py" cut "$WORK" "$WORK/.lock-merged.xml" "$WORK/.lock-resolved.xml" \
+        "$cut" "$reason" "$BRANCH" "$LOCK_DIR"
+}
+
+phase_checkout() {
+    [ -f "$LOCK_DIR/manifest.xml" ] || die "no lock at $LOCK_DIR"
+    seed_home
+    # The lock already contains the device projects; leaving the local
+    # manifests in place would declare them twice.
+    rm -rf "$WORK/.repo/local_manifests"
+    cp "$LOCK_DIR/manifest.xml" "$WORK/.repo/manifests/lindroid-lock.xml"
+    repo_init -m lindroid-lock.xml
+    repo_sync
+    python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
+}
+
+phase_build() {
+    local device="${1:?usage: build DEVICE}" release
+    check_disk "${MIN_FREE_GB:-250}"
+    python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
+    # Android 15+ lunch takes a release config. LineageOS ships exactly one
+    # per branch under vendor/lineage/release/flag_values (cp2a on 24.0).
+    release="$(ls "$WORK/vendor/lineage/release/flag_values")"
+    [ "$(echo "$release" | wc -l)" = 1 ] || die "expected one release config, found: $release"
+    # lunch, never breakfast: breakfast runs roomservice, which rewrites
+    # local manifests with floating branch names and un-pins the tree.
+    # ALLOW_MISSING_DEPENDENCIES: LineageOS ships test suites whose tradefed
+    # harness it omits; the missing modules are test-only.
+    # user, not userdebug: a userdebug image sets ro.debuggable=1 and ships su.
+    in_container "export ALLOW_MISSING_DEPENDENCIES=true &&
+        ccache -M ${CCACHE_GB}G >/dev/null &&
+        source build/envsetup.sh &&
+        lunch lineage_${device}-${release}-user &&
+        m -j$BUILD_JOBS target-files-package"
+    echo ">>> built lineage_${device}-${release}-user"
+}
+
+case "${1:-}" in
+    image)    phase_image ;;
+    doctor)   phase_doctor ;;
+    sync)     single_instance; phase_sync ;;
+    lock)     single_instance; shift; phase_lock "$@" ;;
+    checkout) single_instance; phase_checkout ;;
+    build)    single_instance; shift; phase_build "$@" ;;
+    *) echo "usage: $0 image|doctor|sync|lock CUT REASON|checkout|build DEVICE" >&2; exit 64 ;;
+esac
