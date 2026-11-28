@@ -36,11 +36,14 @@ Each task ends with a check that proves it, then a commit.
    writes keystore and 12 other identity partitions); the Nov 25 backup and a
    live backup are mirrored and verify on taichi; static partitions are
    identical between them. *(done)*
-3. **Pinned LOS 24 manifest.** `local_manifest.xml` for guacamole pinned to
-   commits: `device/oneplus/guacamole`, `device/oneplus/sm8150-common`,
-   `hardware/oneplus`, `hardware/oplus`, `kernel/oneplus/sm8150`, and the
-   TheMuppets `guacamole` and `sm8150-common` blobs. Check: a test asserts
-   every project is pinned to a 40-character commit.
+3. **Pinned LOS 24 lock.** The whole tree (platform, device trees for
+   `guacamole`, `sm8150-common`, `hardware/oneplus`, `hardware/oplus`,
+   `kernel/oneplus/sm8150`, and the TheMuppets blobs) cut at one moment and
+   pinned to exact commits in `lineage/locks/lineage-24.0/`. Baseline cut:
+   **2026-11-23T05:26:08Z**, the build time of the official nightly running
+   on the phone (from its OTA metadata), patch level 2026-11-01. Needs the
+   taichi sync from task 4. Check: a test asserts every project is pinned to
+   a 40-character commit, and `lindroid lineage status` exits 0.
 4. **Remote build plumbing.** Port the 6T container build (`Containerfile`,
    `build-lineage.sh`) and the git-bundle transfer to taichi, parameterised by
    device profile. `lindroid build lineage guacamole` runs sync and build on
@@ -60,6 +63,26 @@ Each task ends with a check that proves it, then a commit.
    LOS on slot A still boots.
 9. **Linux-side power menu.** A pmOS reboot action that selects slot A.
    Check: a full A, B, A, B cycle that passes on hardware.
+
+## Source update policy
+
+LineageOS has no tagged releases; `lineage-24.0` is a rolling branch and
+official "nightlies" are weekly builds of whatever it holds. We pin instead.
+
+- **Security updates: immediately.** The trigger is a new
+  `release: Bump Security String to YYYY-MM-01` commit in `vendor/lineage`
+  (Sep 11, Oct 6 and Nov 4 in 2026). `lindroid lineage status` detects it
+  (exit 2) and confirms the value in the flag file, not only the title. The
+  new lock is the state of every repo at that commit's time: features merged
+  before it come along, nothing merged after it does. Security fixes land in
+  the same branches as features across ~1,240 repos, so picking out only the
+  security commits is not reliable.
+- **Feature updates: manual, by choice.**
+- **Each re-lock** is its own lindroid commit, and must pass the stock build
+  before our patches are rebuilt on top. Flashing stays manual (it needs the
+  phone and a safe identity backup).
+- **To verify at the 2026-12 bump:** that Lineage bumps the string after the
+  month's patches have merged, by checking what merged just before it.
 
 ## Risks
 

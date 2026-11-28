@@ -8,7 +8,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from lindroid import adb, detect, devices, gpt, guard, identity, state
+from lindroid import adb, detect, devices, gpt, guard, identity, lineage, state
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def cmd_devices(args: argparse.Namespace) -> int:
@@ -167,6 +169,26 @@ def cmd_identity_scan_edl(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_lineage_status(args: argparse.Namespace) -> int:
+    """Exit 0 when the lock is current, 2 when a security update is due."""
+    branches = sorted({d.lineage["branch"] for d in devices.all_devices() if d.role != "reference"})
+    due = False
+    for branch in branches:
+        bump = lineage.upstream_bump(branch)
+        lock = lineage.read_lock(REPO_ROOT, branch)
+        print(f"{branch}: upstream security patch {bump.level} "
+              f"(bumped {bump.committed_at}, {bump.commit[:12]})")
+        if lock is None:
+            due = True
+            print("  NO LOCK: create the baseline lock first")
+            continue
+        print(f"  locked at {lock.cut_at}, patch {lock.security_patch} ({lock.reason})")
+        if lineage.security_update_due(lock, bump):
+            due = True
+            print(f"  SECURITY UPDATE DUE: re-lock at {bump.committed_at}")
+    return 2 if due else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lindroid", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -205,6 +227,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("package", help="directory containing rawprogram*.xml")
     p.add_argument("--codename", required=True)
     p.set_defaults(func=cmd_identity_scan_edl)
+
+    lin = sub.add_parser("lineage", help="LineageOS source locks").add_subparsers(
+        dest="lineage_command", required=True
+    )
+    p = lin.add_parser("status", help="compare our locks with upstream security bumps")
+    p.set_defaults(func=cmd_lineage_status)
     return parser
 
 
