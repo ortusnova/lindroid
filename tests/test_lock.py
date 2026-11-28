@@ -104,7 +104,7 @@ def test_committed_lock_pins_every_project_to_a_commit(lock_dir):
     meta = tomllib.loads((lock_dir / "lock.toml").read_text())
     assert meta["branch"] == lock_dir.name
     assert meta["projects"] == len(projects)
-    paths = [p.get("path") for p in projects]
+    paths = [p.get("path", p.get("name")) for p in projects]  # repo: path defaults to name
     assert len(paths) == len(set(paths))
     for p in projects:
         assert lock.SHA.fullmatch(p.get("revision")), p.get("path")
