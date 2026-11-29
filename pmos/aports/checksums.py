@@ -6,7 +6,8 @@
 
 Only files that sit next to the APKBUILD are hashed. Checksums of downloaded
 sources (kernel tarball, firmware blobs) are pins taken from upstream and are
-never recomputed here. A local source with no line yet gets one appended.
+never recomputed here. A local source with no line yet gets one, placed after
+the source listed before it (abuild compares the two lists in order).
 """
 import hashlib
 import pathlib
@@ -40,10 +41,16 @@ def refresh(apkbuild):
             digest = hashlib.sha512((directory / name).read_bytes()).hexdigest()
             seen.add(name)
         lines.append(f"{digest}  {name}" if name else line)
+    # abuild checks sources against sha512sums in order, so a new file's line
+    # goes right after the line of the source listed before it.
+    previous = None
     for name in local_sources(text, directory):
         if name not in seen:
             digest = hashlib.sha512((directory / name).read_bytes()).hexdigest()
-            lines.append(f"{digest}  {name}")
+            names = [line.partition("  ")[2] for line in lines]
+            at = names.index(previous) + 1 if previous in names else 0
+            lines.insert(at, f"{digest}  {name}")
+        previous = name
     new_block = 'sha512sums="\n' + "\n".join(lines) + '\n"'
     return text, text[:block.start()] + new_block + text[block.end():]
 

@@ -48,3 +48,29 @@ def test_refresh_rehashes_only_local_files(tmp_path):
     assert sums["remote.bin"] == "1" * 128
     assert sums["local.conf"] != "0" * 128
     assert "added.conf" in sums
+
+
+def test_refresh_keeps_checksums_in_source_order(tmp_path):
+    """abuild pairs source= and sha512sums by position."""
+    for name in ("first", "second", "third"):
+        (tmp_path / name).write_text(name)
+    apkbuild = tmp_path / "APKBUILD"
+    apkbuild.write_text(
+        'source="\n\tfirst\n\tsecond\n\tthird\n"\n'
+        'sha512sums="\n'
+        f'{"0" * 128}  first\n'
+        f'{"0" * 128}  third\n'
+        '"\n'
+    )
+    _, new = checksums.refresh(apkbuild)
+    order = [line.split("  ")[1] for line in new.splitlines() if "  " in line]
+    assert order == ["first", "second", "third"]
+
+
+@pytest.mark.parametrize("apkbuild", APKBUILDS, ids=lambda p: p.parent.name)
+def test_checksums_follow_source_order(apkbuild):
+    """abuild fails with a checksum error when the two lists disagree in order."""
+    text = apkbuild.read_text()
+    sources = checksums.local_sources(text, apkbuild.parent)
+    summed = [n for n in re.findall(r"^[0-9a-f]{128}  (\S+)$", text, re.M) if n in sources]
+    assert summed == sources
