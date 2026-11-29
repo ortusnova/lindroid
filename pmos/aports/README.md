@@ -56,6 +56,12 @@ Local changes:
 - `APKBUILD`: `pkgrel`, the four kit patches and the device tree added to
   `source`, and `prepare()` copies the device tree over the in-tree one so the
   package installs it as `qcom/sm8150-oneplus-guacamole.dtb`.
+- `sm8150-oneplus-guacamole.dts`: `/chosen` describes the bootloader's splash
+  framebuffer (and `aliases` gets `display0`), as the pmaports device tree and
+  guacamole-linux-kit do. The initramfs waits 10 seconds for a framebuffer
+  device, and without the node none exists until the display driver loads.
+  The panel shows nothing from this framebuffer after the first half second;
+  the picture comes from the display driver (see `modules-initfs` below).
 
 ## device-oneplus-guacamole
 
@@ -64,6 +70,16 @@ Local changes:
   (header version 0, DTB appended) is the one our phone's bootloader has
   booted from `boot_b`, so it stays.
 - Everything else: guacamole_nura `device/testing/device-oneplus-guacamole`.
+
+Local changes:
+
+- `modules-initfs` loads the display driver and the panel driver from the
+  initramfs, so the boot splash appears about 2 seconds after the kernel
+  starts instead of when the root filesystem's udev loads them. guacamole_nura
+  made the driver a module because the built-in one hung about every second
+  boot once the DisplayPort controller was enabled; as a module loaded from
+  the initramfs it came up in 6 of 6 boots here (2026-11-28). If boots start
+  hanging with a dark screen, remove this file first.
 
 Not packaged yet: the sensor files (`guacamole-sensors-*.tar.gz`, the registry
 import, the `hexagonrpcd` and `iio-sensor-proxy` rules) and the OpenRC

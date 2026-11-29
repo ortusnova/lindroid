@@ -12,9 +12,30 @@
 	qcom,board-id = <0x08 0x00 0x00 0x00>;
 
 	chosen {
+		#address-cells = <0x02>;
+		#size-cells = <0x02>;
+		ranges;
+		stdout-path = "display0";
+
+		/*
+		 * lindroid: the bootloader's splash framebuffer, as in the pmaports
+		 * device tree and guacamole-linux-kit. It gives the initramfs a
+		 * screen for the boot splash until the display driver, a module,
+		 * loads from the root filesystem and takes the panel over. The
+		 * memory is reserved below (memory@9c000000).
+		 */
+		framebuffer@9c000000 {
+			compatible = "simple-framebuffer";
+			reg = <0x00 0x9c000000 0x00 0x1123800>;
+			width = <1440>;
+			height = <3120>;
+			stride = <5760>;
+			format = "a8r8g8b8";
+		};
 	};
 
 	aliases {
+		display0 = "/chosen/framebuffer@9c000000";
 		/* qcom_geni_serial needs an alias for its line number ("Invalid line -19" without it) */
 		serial1 = "/soc@0/geniqup@cc0000/serial@c8c000";
 	};

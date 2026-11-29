@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=6.17.0
-pkgrel=34
+pkgrel=35
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -197,5 +197,5 @@ c018f797e7717728a354025414b8a1eede5f0cc0384998ec2d956c7dd1d1a3a284bed075c69201cb
 8f96320b59ca33648877e90d538bc56462c6c53203586cf33f02f401b3c81aaaf5360d22759ebb0539a9a324353af99ee24c15c3f6f8c1a7a6ceea8683208bb2  0103-drm-msm-dsi-wait-for-cmd-mode-MDP-idle-before-DCS.patch
 dac6597138420b65ccf5d49ac0b9a9fff6f3f413f5a3bf5d2de92140a232001f09aa6f313b7451f368062af5bd5e2b3bcef1983a16efe97a35b112ebbdd7fdf0  0104-drm-msm-dpu-turn-off-bootloader-autorefresh-before-SMMU-attach.patch
 27250cfc0842f2d251b94caae3299ecdc78e6b6ea0cbcd29ed5d4698352c885eb1486620f2fa75f6224e55d96eed521ce5ef818370dc0424daa44e66e2a2379f  0105-power-supply-qcom_smbx-add-charge_behaviour-inhibit-charge.patch
-4f11b9b91e63dc665bd0a37ec717f8f6a17769a726f8ff59e90f6366b8f32e9098398822fbfc8ca4408ca4b6b80adfd97fa037b096b2e09348482dc8343622b7  sm8150-oneplus-guacamole.dts
+9b81810737eb2383bdf032d21cdac1ec45371f13600dd9a1472bd548a3ed6b016e130efa03e11ace2283109f99c5646a12e793b582866393599681484580dcd2  sm8150-oneplus-guacamole.dts
 "

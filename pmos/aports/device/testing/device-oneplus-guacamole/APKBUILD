@@ -4,7 +4,7 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=16
+pkgrel=17
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -25,6 +25,7 @@ depends="
 makedepends="devicepkg-dev"
 source="
 	deviceinfo
+	modules-initfs
 	guacamole-chgctrl.daemon
 	guacamole-chgctrl.confd
 	guacamole-chgctrl.service
@@ -109,6 +110,7 @@ package() {
 
 sha512sums="
 edceac8896998789a8dd4bdcbf7c6d8dfef97d9ed345e228b57e4cfa5512343bf81f7ea7987d84e7342a2ee18fb409ce66360497e226eee8b8225f5d08af8c48  deviceinfo
+2825437b89afc3692214e6e05c3e2c15fe8dc168b114183df0661c3bd06f9affd26da346b2835e16d97432013ee0541b8f1ed85145e1929652280b742ed821dc  modules-initfs
 28d025ced2d1f9d80f10ab48e5a200ad853992c8ec82033ed475c29d9615dc43e848c4c6586184d7d13846a0e6dcdbdaf5d7c6b9de0a251d5cdcec8f15dae33f  guacamole-chgctrl.daemon
 67167a447037b041d05e12191ce3e881c6c5e76e5a5a71f5914daccf048aa732bac8b33f48f861ec6460545e36835af0e9e85e2545a2f37e16cae4c51aed17b7  guacamole-chgctrl.confd
 450c485ba61fbe40ba3117ea3843af781928c59ab7a1b6298966c98c059633521d4ed796ce5854d1225713fd042e1db6b3a7ec9200758005b632ec34e71950b3  guacamole-chgctrl.service
