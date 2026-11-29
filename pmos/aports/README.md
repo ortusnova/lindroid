@@ -226,6 +226,26 @@ APKBUILD.
 
 Checked against the reference projects on 2026-11-29; nothing here is fixed.
 
+- **Brightness tearing.** The picture tears while the brightness slider moves
+  and settles when it stops. Each brightness write that meets a frame in
+  transfer gives `dsi_err_worker: status=5` (DSI timeout plus FIFO error; the
+  kernel only logs it). On the phone, 100 writes over SSH produced the error
+  with a static screen and with the camera preview running, and 5 seconds of
+  preview without writes produced none. No project has a fix: the kit's
+  `0103` is the only kernel change and its author says it only narrows the
+  window, the 7T Pro project has the same fault open as its issue 6, and
+  M1DNYT3's panel driver sets brightness the same way. The kit and the 7T Pro
+  project turn off dimming before screen-off so that fades do not trigger it;
+  that does nothing for the slider and is not applied here.
+- **Alert slider.** Not supported; the owner chose to drop it. The 7T Pro
+  project's `gpio-keys` node (TLMM 125, 134 and 27, `ABS_SND_PROFILE`, picked
+  up by feedbackd's `fbd-alert-slider`) works as an input device here, and the
+  vendor device tree gives the 7 Pro the same three pins. But with GPIO 134
+  claimed by Linux the sensor DSP's sensor service never appears: two boots
+  with the node had no sensors, and four boots without GPIO 134 (no node, or
+  only the other two pins) had them. This phone's sensor registry gives the
+  AK0991x magnetometer its interrupt on GPIO 134. The kernel release went
+  from r35 to r39 over these test builds with no change to the device tree.
 - **Sensor registry updates are not saved.** At each boot the sensor DSP tries
   about 650 times to create `temp.json` next to the registry, which
   `hexagonrpcd` maps to the read-only `/usr/share/qcom/sensors`. The sensors
