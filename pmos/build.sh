@@ -69,8 +69,17 @@ pmaports() {
     commit="$(sed -n 's/^commit = "\(.*\)"/\1/p' "$HERE/lock.toml")"
     [ -d "$dir/.git" ] || git clone -q --filter=blob:none "$PMAPORTS_URL" "$dir"
     git -C "$dir" fetch -q origin "$branch"
+    # Reset first: `checkout -B` keeps local edits, and a patch dropped from
+    # pmos/pmaports-patches must not linger.
+    git -C "$dir" reset -q --hard
     git -C "$dir" checkout -q -B "$branch" "$commit"
     [ "$(git -C "$dir" rev-parse HEAD)" = "$commit" ] || die "pmaports is not at $commit"
+    local patch
+    for patch in "$HERE"/pmaports-patches/*.patch; do
+        [ -e "$patch" ] || continue
+        git -C "$dir" apply "$patch" || die "$(basename "$patch") does not apply to pmaports"
+        echo ">>> applied pmaports $(basename "$patch")"
+    done
 }
 
 write_config() {
@@ -161,8 +170,12 @@ phase_assemble() {
         sudo cp /opt/pmbootstrap/pmb/data/keys/*.pub \$S/etc/apk/keys/
         sudo cp /work/pmb/cache_apk_aarch64/APKINDEX.*.tar.gz \$S/var/cache/apk/ 2>/dev/null || true
         sudo sed -i '/\/mnt\/pmbootstrap\/packages/d' \$S/etc/apk/repositories
-        # lindroid's own files (pmos/overlay): the OS switch and its launcher.
+        # lindroid's own files: pmos/overlay for every phone (the OS switch
+        # and its launcher), then pmos/overlays/<codename> for this one.
         sudo rsync -a --chown=root:root /port/overlay/ \$S/
+        if [ -d /port/overlays/$device ]; then
+            sudo rsync -a --chown=root:root /port/overlays/$device/ \$S/
+        fi
         sudo chmod 755 \$S/usr/libexec/lindroid/*
         # copy_ssh_keys
         sudo mkdir -p \$S/home/$user/.ssh
