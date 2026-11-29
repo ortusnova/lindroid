@@ -18,6 +18,7 @@ a reason found on our hardware, and record it below.
 | [Sr-0w/hotdog-linux-bringup](https://github.com/Sr-0w/hotdog-linux-bringup) | `47087509c4289c2580c54f5433e55366b2e00445` (2026-08-29) | `libcamera` package |
 | [M1DNYT3/firmware-oneplus-guacamole](https://github.com/M1DNYT3/firmware-oneplus-guacamole) | `f071a51faf6f6250c35662e8091deb2cb484a025` | GPU zap shader, downloaded at build time |
 | pmaports `v26.06` | `pmos/lock.toml` | Kernel patches `0001`-`0003`, `deviceinfo` |
+| Alpine aports `3.24-stable` | `d38e00a5d2447d175671e621baf01f92f94b25f2` | `plasma-camera` package |
 
 guacamole_nura is the base. It already carries the OnePlus 7T Pro work from
 [Sr-0w/hotdog-linux-bringup](https://github.com/Sr-0w/hotdog-linux-bringup)
@@ -116,6 +117,25 @@ there. Here `cam` captured from all three sensors and Plasma Camera took a
 photo with the monitor running, so it stays on, as in guacamole_nura.
 
 `libcamera-tools` (`cam`) is not part of the image; install it to test.
+
+## plasma-camera
+
+Alpine `community/plasma-camera` 2.1.1 with one patch of our own. This is not
+hardware support and no reference project carries it.
+
+Local changes:
+
+- `0001`: the application sets its desktop file name to
+  `org.kde.plasma.camera`. A window's app ID should equal the name of its
+  desktop file (xdg-shell `set_app_id`), and Plasma Mobile's launcher relies
+  on that to bring a running application forward instead of starting it
+  again. The application's ID was `org.kde.plasma-camera`, the installed
+  desktop file is `org.kde.plasma.camera.desktop`, so tapping the Camera icon
+  started a second instance, which showed "camera not available" because the
+  first still held the camera. Not fixed upstream as of 2026-11-29; drop this
+  package once it is.
+- `APKBUILD`: the patch, and `pkgver` carries the `9999` prefix pmaports uses
+  for forks of Alpine packages, so the build wins over Alpine's.
 
 ## firmware-oneplus-guacamole
 

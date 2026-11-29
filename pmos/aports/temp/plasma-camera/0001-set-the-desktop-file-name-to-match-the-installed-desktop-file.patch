@@ -1,0 +1,20 @@
+The window's app ID must equal the name of the desktop file, or shells
+cannot tell that the application is already running. KAboutData derives
+"org.kde.plasma-camera" from the application name and the organisation
+domain, while the installed desktop file and AppStream ID are
+"org.kde.plasma.camera". Plasma Mobile's launcher then finds no window for
+the Camera icon and starts a second instance, which cannot open the camera
+the first one still holds.
+
+Set the desktop file name explicitly. Not upstream as of 2026-11-29.
+
+--- a/src/main.cpp	2026-11-29 05:27:12.082653848 -0700
++++ b/src/main.cpp	2026-11-29 05:27:12.095522223 -0700
+@@ -90,6 +90,7 @@
+     about.addAuthor(i18n("Devin Lin"), QString(), QStringLiteral("devin@kde.org"), QStringLiteral("https://espi.dev/"));
+ 
+     about.setProgramLogo(QApplication::windowIcon());
++    about.setDesktopFileName(QStringLiteral("org.kde.plasma.camera"));
+ 
+     // set about as the information about the app
+     KAboutData::setApplicationData(about);
