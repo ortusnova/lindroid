@@ -5,6 +5,7 @@
 # podman container (no sudo on the build host).
 #
 #   pmos/build.sh image                build the pmbootstrap container
+#   pmos/build.sh build DEVICE PKG... build pmaports packages only
 #   pmos/build.sh install DEVICE      pmbootstrap install --no-image
 #   pmos/build.sh assemble DEVICE     rootfs -> linuxroot.img + boot.img
 #
@@ -72,6 +73,9 @@ pmaports() {
     # Reset first: `checkout -B` keeps local edits, and a patch dropped from
     # pmos/pmaports-patches must not linger.
     git -C "$dir" reset -q --hard
+    # Patches add files (a kernel patch inside a package); a leftover copy
+    # would make the next `git apply` refuse to create it.
+    git -C "$dir" clean -qfd
     git -C "$dir" checkout -q -B "$branch" "$commit"
     [ "$(git -C "$dir" rev-parse HEAD)" = "$commit" ] || die "pmaports is not at $commit"
     local patch
@@ -80,6 +84,15 @@ pmaports() {
         git -C "$dir" apply "$patch" || die "$(basename "$patch") does not apply to pmaports"
         echo ">>> applied pmaports $(basename "$patch")"
     done
+    # pmos/aports mirrors pmaports' layout. Each package directory in it
+    # replaces the pmaports one whole (see pmos/aports/README.md).
+    local apkbuild rel
+    while IFS= read -r apkbuild; do
+        rel="$(dirname "${apkbuild#"$HERE"/aports/}")"
+        mkdir -p "$dir/$rel"
+        rsync -a --delete "$HERE/aports/$rel/" "$dir/$rel/"
+        echo ">>> replaced pmaports $rel"
+    done < <(find "$HERE/aports" -name APKBUILD | sort)
 }
 
 write_config() {
@@ -133,6 +146,19 @@ phase_install() {
         python3 -c 'import sys; sys.path.insert(0, \"/opt/pmbootstrap\"); import pmb.config; print(pmb.config.work_version)' > /work/pmb/version"
     in_container "pmbootstrap -c /work/pmbootstrap_v3.cfg -y --details-to-stdout install \
         --no-image --password \"\$(cat /dev/stdin)\"" < "$ROOT/secrets/password"
+}
+
+# Build packages on their own, ahead of `install` (the kernel takes the
+# longest and nothing else has to wait for it).
+phase_build() {
+    local device="${1:?usage: build DEVICE PACKAGE...}"
+    shift
+    [ $# -gt 0 ] || die "usage: build DEVICE PACKAGE..."
+    pmaports
+    write_config "$device"
+    in_container "mkdir -p /work/pmb && [ -f /work/pmb/version ] ||
+        python3 -c 'import sys; sys.path.insert(0, \"/opt/pmbootstrap\"); import pmb.config; print(pmb.config.work_version)' > /work/pmb/version"
+    in_container "pmbootstrap -c /work/pmbootstrap_v3.cfg -y --details-to-stdout build --arch aarch64 $*"
 }
 
 phase_assemble() {
@@ -198,7 +224,8 @@ phase_assemble() {
 
 case "${1:-}" in
     image)    phase_image ;;
+    build)    shift; phase_build "$@" ;;
     install)  shift; phase_install "$@" ;;
     assemble) shift; phase_assemble "$@" ;;
-    *) echo "usage: $0 image|install DEVICE|assemble DEVICE" >&2; exit 64 ;;
+    *) echo "usage: $0 image|build DEVICE PKG...|install DEVICE|assemble DEVICE" >&2; exit 64 ;;
 esac

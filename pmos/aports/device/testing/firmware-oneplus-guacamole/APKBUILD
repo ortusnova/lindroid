@@ -1,0 +1,38 @@
+pkgname=firmware-oneplus-guacamole
+pkgdesc="OnePlus 7 Pro firmware (GPU zap shader)"
+pkgver=1
+pkgrel=7
+url="https://github.com/M1DNYT3/firmware-oneplus-guacamole"
+license="proprietary"
+arch="aarch64"
+options="!check !archcheck !strip"
+depends="firmware-qcom-adreno-a640"
+_commit="f071a51faf6f6250c35662e8091deb2cb484a025"
+_raw="https://raw.githubusercontent.com/M1DNYT3/firmware-oneplus-guacamole/$_commit"
+
+_gpu="a640_zap.mdt a640_zap.b00 a640_zap.b01 a640_zap.b02"
+source="30-gpu-firmware.files"
+for _f in $_gpu; do
+	source="$source $_f::$_raw/qcom/$_f"
+done
+
+package() {
+	local f
+
+	# GPU zap shader (split ELF format for qcom_mdt_loader)
+	for f in $_gpu; do
+		install -Dm644 "$srcdir/$f" "$pkgdir/usr/lib/firmware/qcom/$f"
+	done
+
+	# mkinitfs file list so GPU firmware is available before rootfs mounts
+	install -Dm644 "$srcdir/30-gpu-firmware.files" \
+		"$pkgdir/usr/share/mkinitfs/files/30-gpu-firmware.files"
+}
+
+sha512sums="
+3b49a69c537da52640d0f89f49a95dd36ed21c0ae2f2d84a8ded819b80fcc39f425231f895dc074041c0c19e5586687932021da4b29ad322db04d235fbf67b4c  30-gpu-firmware.files
+95f70f93df6b6f9f56b0bf3f5b4699f3dc676f1132d5fd47f6f0cdb9435634ef8a2f54deea47c1823edcdd1d5fc5d8ab185eb959b1becc27bbdf86803b06148d  a640_zap.mdt
+65481da7c71a90a0f083cd74e58166a398396b95ae166722026dab9973ae68c94c17698ab5ac56241d5fa9d091ec3a79fef1d477e1f44e388bea968937b1dbc7  a640_zap.b00
+3a39dca65483f884f06a80fb3cb899096e0feb9beba3ee3bf511bd7a54740d6b374b36e46db66e61a83e6861776207e1b240691581f212739c06c19c5ce05351  a640_zap.b01
+d0a1565cd5ebd776155c67e43ba993489ab6052ca48076f6a29bb0e1e22a9e3cf8685f361ce6ee4095661c1da8d6bb3dcad91932ec4e92db56f8ff05e4b94d8b  a640_zap.b02
+"

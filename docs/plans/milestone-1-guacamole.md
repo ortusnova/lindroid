@@ -82,7 +82,9 @@ Each task ends with a check that proves it, then a commit.
    `boot_b`. Check: slot B boots pmOS and
    LOS on slot A still boots. *(built rootless with pmbootstrap 3.12.1 in podman;
    boot_b and linuxroot written once; `fastboot erase dtbo_b` hung the
-   bootloader, so dtbo_b is now zero-filled by flashing instead)*
+   bootloader, so dtbo_b is now zero-filled by flashing instead; display, GPU,
+   touch and keys come from guacamole_nura's kernel and device tree, see
+   `pmos/aports/README.md`, proven on hardware 2026-11-28)*
 9. **Linux-side power menu.** A pmOS reboot action that selects slot A.
    *(built: pmos/overlay launcher + polkit + qbootctl; qbootctl.service marks
    slot b successful at boot; hardware pending)*

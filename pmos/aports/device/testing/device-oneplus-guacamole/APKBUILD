@@ -1,0 +1,73 @@
+# Reference: <https://postmarketos.org/devicepkg>
+# Co-Maintainer: Uclydde <julianbraha@gmail.com>
+maintainer="Casey Connolly <kcxt@postmarketos.org>"
+pkgname=device-oneplus-guacamole
+pkgdesc="OnePlus 7 Pro"
+pkgver=4
+pkgrel=15
+url="https://postmarketos.org"
+license="MIT"
+arch="aarch64"
+options="!check !archcheck"
+depends="
+	firmware-oneplus-guacamole
+	linux-postmarketos-qcom-sm8150
+	mkbootimg
+	postmarketos-base
+	python3
+"
+makedepends="devicepkg-dev"
+source="
+	deviceinfo
+	guacamole-chgctrl.daemon
+	guacamole-chgctrl.confd
+	guacamole-chgctrl.service
+	80-guacamole.preset
+	guacamole-wlan-down.service
+	guacamole-dp-hpd
+	90-guacamole-dp-hpd.rules
+	plasma-mobile-oneplus-guacamole.conf
+"
+
+build() {
+	devicepkg_build $startdir $pkgname
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+
+	# Charge policy (USB PD contract, DCP, thermal throttling, charge window)
+	install -Dm755 "$srcdir/guacamole-chgctrl.daemon" "$pkgdir/usr/libexec/guacamole-chgctrl"
+	install -Dm644 "$srcdir/guacamole-chgctrl.confd" "$pkgdir/etc/conf.d/guacamole-chgctrl"
+	install -Dm644 "$srcdir/guacamole-chgctrl.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-chgctrl.service"
+	install -Dm644 "$srcdir/80-guacamole.preset" \
+		"$pkgdir/usr/lib/systemd/system-preset/80-guacamole.preset"
+
+	# Bring wlan0 down before rmtfs stops the modem at shutdown, so the reset
+	# stays a warm one and "reboot bootloader"/"reboot recovery" keep working.
+	install -Dm644 "$srcdir/guacamole-wlan-down.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-wlan-down.service"
+
+	# DisplayPort: re-send the altmode hotplug once the modular display
+	# driver has created the DRM card.
+	install -Dm755 "$srcdir/guacamole-dp-hpd" "$pkgdir/usr/libexec/guacamole-dp-hpd"
+	install -Dm644 "$srcdir/90-guacamole-dp-hpd.rules" \
+		"$pkgdir/usr/lib/udev/rules.d/90-guacamole-dp-hpd.rules"
+
+	# Plasma Mobile: keep the status bar clear of the rounded corners.
+	install -Dm644 "$srcdir/plasma-mobile-oneplus-guacamole.conf" \
+		"$pkgdir/usr/share/plasma-mobile-device-presets/oneplus,guacamole.conf"
+}
+
+sha512sums="
+edceac8896998789a8dd4bdcbf7c6d8dfef97d9ed345e228b57e4cfa5512343bf81f7ea7987d84e7342a2ee18fb409ce66360497e226eee8b8225f5d08af8c48  deviceinfo
+28d025ced2d1f9d80f10ab48e5a200ad853992c8ec82033ed475c29d9615dc43e848c4c6586184d7d13846a0e6dcdbdaf5d7c6b9de0a251d5cdcec8f15dae33f  guacamole-chgctrl.daemon
+67167a447037b041d05e12191ce3e881c6c5e76e5a5a71f5914daccf048aa732bac8b33f48f861ec6460545e36835af0e9e85e2545a2f37e16cae4c51aed17b7  guacamole-chgctrl.confd
+450c485ba61fbe40ba3117ea3843af781928c59ab7a1b6298966c98c059633521d4ed796ce5854d1225713fd042e1db6b3a7ec9200758005b632ec34e71950b3  guacamole-chgctrl.service
+8fc78d009a3bf324a0830fc6e5f18728e146ef175abad4194b72614a1d3b176fefa74827c0de97de8346906db6af37a7437f0d56a8ab63ed37389ce82006c70e  80-guacamole.preset
+6804a2ffa2355c865347790627bbe22131a4d086a870539d89539b505616f7b0c4441b5a71be1af7ff6244fb83bfd4f95929951485cc80179a3549f239bd392e  guacamole-wlan-down.service
+a55fd037aa027e49348cb675718d90e5364ff7bc4ae403bfb88e74d047fadbed7cdc7c5b61dcde2f7c61669a5ece058a5e1ff3c9fcfbe745329ad39e81112aeb  guacamole-dp-hpd
+847d3b9b2cca7f680b65eedcca81615d7d316200af9a4a83a1011c01f602693901bd627b25126c3988aa6a7f7389fc376be92013551bc85edc63a22c89479c32  90-guacamole-dp-hpd.rules
+713357b5aecc188a2f1eb21a4d8952b1bbe073f7f7410e89b87df6f85efbcba90b830883548d0106e86f26a7a23d58ecf4719ccfd029bf99e50a3d4f9062b8f7  plasma-mobile-oneplus-guacamole.conf
+"

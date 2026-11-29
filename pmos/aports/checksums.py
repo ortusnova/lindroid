@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Refresh the sha512sums of local source files in pmos/aports APKBUILDs.
+
+    pmos/aports/checksums.py            rewrite every APKBUILD under pmos/aports
+    pmos/aports/checksums.py --check    exit 1 if any would change
+
+Only files that sit next to the APKBUILD are hashed. Checksums of downloaded
+sources (kernel tarball, firmware blobs) are pins taken from upstream and are
+never recomputed here. A local source with no line yet gets one appended.
+"""
+import hashlib
+import pathlib
+import re
+import sys
+
+BLOCK = re.compile(r'^sha512sums="\n(.*?)^"$', re.S | re.M)
+
+
+def local_sources(text, directory):
+    """Local file names from the source= block, in order."""
+    match = re.search(r'^source="(.*?)"', text, re.S | re.M)
+    names = []
+    for token in (match.group(1).split() if match else []):
+        name = token.split("::")[0]
+        if "$" not in name and (directory / name).is_file():
+            names.append(name)
+    return names
+
+
+def refresh(apkbuild):
+    text = apkbuild.read_text()
+    block = BLOCK.search(text)
+    if not block:
+        return text, text
+    directory = apkbuild.parent
+    lines, seen = [], set()
+    for line in block.group(1).splitlines():
+        digest, _, name = line.partition("  ")
+        if name and (directory / name).is_file():
+            digest = hashlib.sha512((directory / name).read_bytes()).hexdigest()
+            seen.add(name)
+        lines.append(f"{digest}  {name}" if name else line)
+    for name in local_sources(text, directory):
+        if name not in seen:
+            digest = hashlib.sha512((directory / name).read_bytes()).hexdigest()
+            lines.append(f"{digest}  {name}")
+    new_block = 'sha512sums="\n' + "\n".join(lines) + '\n"'
+    return text, text[:block.start()] + new_block + text[block.end():]
+
+
+def main():
+    check = "--check" in sys.argv[1:]
+    stale = []
+    for apkbuild in sorted(pathlib.Path(__file__).parent.rglob("APKBUILD")):
+        old, new = refresh(apkbuild)
+        if old != new:
+            stale.append(apkbuild)
+            if not check:
+                apkbuild.write_text(new)
+                print(f"updated {apkbuild}")
+    if check and stale:
+        for apkbuild in stale:
+            print(f"stale checksums: {apkbuild}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
