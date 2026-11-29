@@ -28,6 +28,24 @@ def local_sources(text, directory):
     return names
 
 
+def source_names(text):
+    """File names of every source= entry, downloaded ones included, in order.
+
+    Variables set in the APKBUILD are expanded so that a downloaded source
+    such as name-$_pkgver.tar.xz matches its checksum line. An entry whose
+    name still holds a variable afterwards matches no line and is ignored.
+    """
+    match = re.search(r'^source="(.*?)"', text, re.S | re.M)
+    if not match:
+        return []
+    variables = dict(re.findall(r'^(\w+)=([^"\s]*)$', text, re.M))
+    variables.update(re.findall(r'^(\w+)="([^"]*)"', text, re.M))
+    block = match.group(1)
+    for _ in range(5):
+        block = re.sub(r"\$\{?(\w+)\}?", lambda m: variables.get(m.group(1), m.group(0)), block)
+    return [token.split("::")[0].rsplit("/", 1)[-1] for token in block.split()]
+
+
 def refresh(apkbuild):
     text = apkbuild.read_text()
     block = BLOCK.search(text)
@@ -42,15 +60,16 @@ def refresh(apkbuild):
             seen.add(name)
         lines.append(f"{digest}  {name}" if name else line)
     # abuild checks sources against sha512sums in order, so a new file's line
-    # goes right after the line of the source listed before it.
-    previous = None
+    # goes right after the line of the nearest source listed before it,
+    # whether that one is local or downloaded.
+    order = source_names(text)
     for name in local_sources(text, directory):
         if name not in seen:
             digest = hashlib.sha512((directory / name).read_bytes()).hexdigest()
             names = [line.partition("  ")[2] for line in lines]
-            at = names.index(previous) + 1 if previous in names else 0
+            before = order[:order.index(name)] if name in order else []
+            at = next((names.index(n) + 1 for n in reversed(before) if n in names), 0)
             lines.insert(at, f"{digest}  {name}")
-        previous = name
     new_block = 'sha512sums="\n' + "\n".join(lines) + '\n"'
     return text, text[:block.start()] + new_block + text[block.end():]
 

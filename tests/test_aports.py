@@ -67,6 +67,31 @@ def test_refresh_keeps_checksums_in_source_order(tmp_path):
     assert order == ["first", "second", "third"]
 
 
+def test_refresh_places_a_new_file_after_a_downloaded_source(tmp_path):
+    """The downloaded source's name holds a variable; its line still anchors."""
+    (tmp_path / "fix.patch").write_text("x\n")
+    apkbuild = tmp_path / "APKBUILD"
+    apkbuild.write_text(
+        '_pkgver=2.1.1\n'
+        'source="https://example.invalid/app-$_pkgver.tar.xz\n\tfix.patch\n\t"\n'
+        'sha512sums="\n'
+        f'{"1" * 128}  app-2.1.1.tar.xz\n'
+        '"\n'
+    )
+    _, new = checksums.refresh(apkbuild)
+    order = [line.split("  ")[1] for line in new.splitlines() if "  " in line]
+    assert order == ["app-2.1.1.tar.xz", "fix.patch"]
+
+
+@pytest.mark.parametrize("apkbuild", APKBUILDS, ids=lambda p: p.parent.name)
+def test_checksums_match_the_full_source_order(apkbuild):
+    """Downloaded sources count too: abuild pairs the two lists by position."""
+    text = apkbuild.read_text()
+    summed = re.findall(r"^[0-9a-f]{128}  (\S+)$", text, re.M)
+    listed = [n for n in checksums.source_names(text) if n in summed]
+    assert [n for n in summed if n in listed] == listed
+
+
 @pytest.mark.parametrize("apkbuild", APKBUILDS, ids=lambda p: p.parent.name)
 def test_checksums_follow_source_order(apkbuild):
     """abuild fails with a checksum error when the two lists disagree in order."""
