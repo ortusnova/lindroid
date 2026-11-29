@@ -146,6 +146,20 @@ def test_committed_lock_pins_every_project_to_a_commit(lock_dir):
         assert f"vendor/oneplus/{device}" in paths
 
 
+PATCHES = Path(__file__).resolve().parents[1] / "lineage" / "patches"
+
+
+def test_every_patch_directory_is_a_locked_project():
+    # build.sh applies lineage/patches/<project path>/*.patch; a directory
+    # that names no project would be skipped silently.
+    patched = {str(p.parent.relative_to(PATCHES)) for p in PATCHES.rglob("*.patch")}
+    assert patched, "expected at least the SystemUI patch"
+    for lock_dir in LOCKS.iterdir():
+        root = ET.parse(lock_dir / "manifest.xml").getroot()
+        paths = {p.get("path", p.get("name")) for p in root.findall("project")}
+        assert patched <= paths, patched - paths
+
+
 def test_verify_catches_a_tree_off_the_lock(tree):
     work, merged, resolved, revs, out = tree
     lock.cut(work, merged, resolved, "2026-11-23T05:26:08Z", "baseline", "lineage-24.0", out)

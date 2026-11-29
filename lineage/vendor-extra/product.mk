@@ -9,6 +9,10 @@
 PRODUCT_SOONG_NAMESPACES += vendor/extra/bootselect
 PRODUCT_PACKAGES += lindroid-bootselect
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/extra/bootselect/sepolicy
+# The Linux OS's name in the power menu ("Restart into postmarketOS"). Both
+# phones lindroid builds LineageOS for (guacamole, hotdog) run postmarketOS.
+LINDROID_LINUX_NAME ?= postmarketOS
+PRODUCT_SYSTEM_EXT_PROPERTIES += ro.lindroid.linux_name=$(LINDROID_LINUX_NAME)
 
 # Developer mode, gated on LINDROID_DEVELOPER_MODE, which build.sh exports
 # only for `build DEVICE --developer`. All or nothing: a half-developer image

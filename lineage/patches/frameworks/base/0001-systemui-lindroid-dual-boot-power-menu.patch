@@ -1,0 +1,353 @@
+diff --git a/packages/SystemUI/Android.bp b/packages/SystemUI/Android.bp
+index 9382f88c38ef..ae418085b0c7 100644
+--- a/packages/SystemUI/Android.bp
++++ b/packages/SystemUI/Android.bp
+@@ -486,6 +486,7 @@ android_library {
+     }),
+     defaults: ["SystemUI-srcs-defaults"],
+     static_libs: [
++        "lindroid_bootselect_aidl-java",
+         "//frameworks/libs/systemui:compilelib",
+         "com.android.systemui.bundle.phone_api",
+         "SystemUI-res",
+diff --git a/packages/SystemUI/AndroidManifest.xml b/packages/SystemUI/AndroidManifest.xml
+index a83e306e053c..99b521e21fa0 100644
+--- a/packages/SystemUI/AndroidManifest.xml
++++ b/packages/SystemUI/AndroidManifest.xml
+@@ -199,6 +199,11 @@
+     <uses-permission android:name="android.permission.TABLET_MODE" />
+ 
+     <!-- Self permission for internal broadcasts. -->
++    <!-- lindroid: lets platform SystemUI ask org.lindroid.BootSelection to switch OS. -->
++    <permission android:name="org.lindroid.permission.SWITCH_OS"
++        android:protectionLevel="signature" />
++    <uses-permission android:name="org.lindroid.permission.SWITCH_OS" />
++
+     <permission android:name="com.android.systemui.permission.SELF"
+             android:protectionLevel="signature" />
+     <uses-permission android:name="com.android.systemui.permission.SELF" />
+diff --git a/packages/SystemUI/res/values/strings.xml b/packages/SystemUI/res/values/strings.xml
+index d025a3ff3a9d..9df41de27274 100644
+--- a/packages/SystemUI/res/values/strings.xml
++++ b/packages/SystemUI/res/values/strings.xml
+@@ -5062,4 +5062,12 @@
+     <!-- Accessibility label for the thumbs down button on attribution dialog. [CHAR_LIMIT=NONE] -->
+     <string name="ace_attribution_thumbs_down_button_accessibility_description">Thumbs down feedback button</string>
+ 
++    <!-- lindroid dual boot: power menu entries and confirmation -->
++    <string name="global_action_restart_linux">Restart into <xliff:g id="os">%1$s</xliff:g></string>
++    <string name="global_action_restart_lineageos">Restart into LineageOS</string>
++    <string name="global_action_os_default_message">This system will remain the default for ordinary restarts.</string>
++    <string name="global_action_os_restart_confirm">Restart</string>
++    <string name="global_action_os_restart_cancel">Cancel</string>
++    <string name="global_action_os_restart_failed_title">Could not restart</string>
++    <string name="global_action_os_restart_failed_message">The operating system selection failed: <xliff:g id="reason">%1$s</xliff:g></string>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+index 8ef6345cf946..6a528560bc80 100644
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+@@ -73,6 +73,11 @@ import android.os.Message;
+ import android.os.PowerManager;
+ import android.os.RemoteException;
+ import android.os.SystemClock;
++import android.os.Binder;
++import android.os.IBinder;
++import android.os.Looper;
++import android.os.ServiceManager;
++import android.os.ServiceSpecificException;
+ import android.os.SystemProperties;
+ import android.os.Trace;
+ import android.os.UserHandle;
+@@ -184,12 +189,17 @@ import lineageos.app.LineageGlobalActions;
+ import lineageos.providers.LineageSettings;
+ 
+ import org.lineageos.internal.util.PowerMenuUtils;
++import org.json.JSONException;
++import org.json.JSONObject;
++import org.lindroid.dualboot.IBootSelection;
++import org.lindroid.dualboot.ILocalReboot;
+ 
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.List;
+ import java.util.Objects;
+ import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.concurrent.Executor;
+ 
+ import javax.inject.Inject;
+@@ -260,6 +270,38 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+     private final KeyguardStateController mKeyguardStateController;
+     @NonNull
+     private final UserManager mUserManager;
++    // lindroid dual boot: OS selection through org.lindroid.BootSelection.
++    @VisibleForTesting volatile boolean mLineageOsAvailable;
++    @VisibleForTesting volatile boolean mLinuxAvailable;
++    @VisibleForTesting volatile boolean mBootSelectionBusy;
++    @VisibleForTesting IBootSelection mBootSelection;
++    private IBinder.DeathRecipient mBootSelectionDeathRecipient;
++    @VisibleForTesting SystemUIDialog mRestartOsDialog;
++    @VisibleForTesting final ILocalReboot mLocalReboot = new ILocalReboot.Stub() {
++        @Override
++        public boolean isUnlockedAndRebootAllowed() {
++            final long identity = Binder.clearCallingIdentity();
++            try {
++                return isLocalUserUnlockedOnMainThread();
++            } finally {
++                Binder.restoreCallingIdentity(identity);
++            }
++        }
++
++        @Override
++        public void rebootNormally() {
++            final long identity = Binder.clearCallingIdentity();
++            try {
++                if (!isLocalUserUnlockedOnMainThread()) {
++                    throw new SecurityException("Session locked before reboot submission");
++                }
++                // The same path Lineage's own restart actions use.
++                mMainHandler.post(() -> mWindowManagerFuncs.reboot(false, null));
++            } finally {
++                Binder.restoreCallingIdentity(identity);
++            }
++        }
++    };
+     @NonNull
+     private final TrustManager mTrustManager;
+     @NonNull
+@@ -587,6 +629,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+      * Clean up callbacks
+      */
+     public void destroy() {
++        clearBootSelection(null);
++        if (mRestartOsDialog != null) {
++            mRestartOsDialog.dismiss();
++            mRestartOsDialog = null;
++        }
+         mBroadcastDispatcher.unregisterReceiver(mBroadcastReceiver);
+         mTelephonyListenerManager.removeServiceStateListener(mPhoneStateListener);
+         mGlobalSettings.unregisterContentObserverAsync(mAirplaneModeObserver);
+@@ -674,6 +721,7 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+     }
+ 
+     private void handleShow(@Nullable Expandable expandable, int displayId) {
++        refreshBootSelectionStatus();
+         SystemUIDialog dialog = createDialog(displayId);
+         prepareDialog();
+ 
+@@ -797,6 +845,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+             handledEmergencyAffordance = true;
+         }
+ 
++        addIfShouldShowAction(tempActions, new RestartOsAction("linux"));
++        addIfShouldShowAction(tempActions, new RestartOsAction("lineageos"));
++
+         for (String actionKey : restartActions) {
+             if (!addedRestartKeys.add(actionKey)) {
+                 continue;
+@@ -1310,6 +1361,204 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+         @Override String getReason() { return PowerManager.REBOOT_DOWNLOAD; }
+     }
+ 
++    @VisibleForTesting
++    final class RestartOsAction extends SinglePressAction {
++        private final String mOs;
++
++        RestartOsAction(String os) {
++            super(com.android.systemui.res.R.drawable.ic_global_actions_restart, null,
++                    osTitle(os));
++            mOs = os;
++        }
++
++        @Override
++        public boolean showDuringKeyguard() {
++            return false;
++        }
++
++        @Override
++        public boolean showBeforeProvisioning() {
++            return false;
++        }
++
++        @Override
++        public boolean isEnabled() {
++            return isOsAvailable(mOs);
++        }
++
++        @Override
++        public void onPress() {
++            confirmRestartOs(mOs);
++        }
++    }
++
++    private CharSequence osTitle(String os) {
++        if ("lineageos".equals(os)) {
++            return mContext.getString(
++                    com.android.systemui.res.R.string.global_action_restart_lineageos);
++        }
++        return mContext.getString(com.android.systemui.res.R.string.global_action_restart_linux,
++                SystemProperties.get("ro.lindroid.linux_name", "Linux"));
++    }
++
++    @VisibleForTesting
++    boolean isOsAvailable(String os) {
++        return osUnavailableReason(os) == null;
++    }
++
++    private String osUnavailableReason(String os) {
++        if (!isLocalUserUnlocked()) return "session-locked";
++        if (mBootSelectionBusy) return "busy";
++        if ("lineageos".equals(os)) return mLineageOsAvailable ? null : "target-unavailable";
++        if ("linux".equals(os)) return mLinuxAvailable ? null : "target-unavailable";
++        return "invalid-target";
++    }
++
++    private boolean isLocalUserUnlocked() {
++        return !mKeyguardShowing && !mKeyguardStateController.isShowing()
++                && mUserManager.isUserUnlocked(mUserTracker.getUserHandle());
++    }
++
++    private boolean isLocalUserUnlockedOnMainThread() {
++        if (Looper.myLooper() == mMainHandler.getLooper()) {
++            return isLocalUserUnlocked();
++        }
++        AtomicBoolean unlocked = new AtomicBoolean(false);
++        return mMainHandler.runWithScissors(
++                () -> unlocked.set(isLocalUserUnlocked()), 5000) && unlocked.get();
++    }
++
++    @VisibleForTesting
++    synchronized void cacheBootSelection(IBootSelection service) {
++        clearBootSelection(null);
++        if (service == null) return;
++        IBinder binder = service.asBinder();
++        IBinder.DeathRecipient recipient = () -> clearBootSelection(service);
++        try {
++            binder.linkToDeath(recipient, 0);
++        } catch (RemoteException e) {
++            return;
++        }
++        mBootSelection = service;
++        mBootSelectionDeathRecipient = recipient;
++    }
++
++    @VisibleForTesting
++    synchronized void clearBootSelection(IBootSelection expected) {
++        if (mBootSelection == null || expected != null && mBootSelection != expected) return;
++        IBinder binder = mBootSelection.asBinder();
++        if (mBootSelectionDeathRecipient != null && binder.isBinderAlive()) {
++            binder.unlinkToDeath(mBootSelectionDeathRecipient, 0);
++        }
++        mBootSelection = null;
++        mBootSelectionDeathRecipient = null;
++    }
++
++    private synchronized IBootSelection getBootSelection() {
++        if (mBootSelection != null && !mBootSelection.asBinder().isBinderAlive()) {
++            clearBootSelection(mBootSelection);
++        }
++        if (mBootSelection == null) {
++            cacheBootSelection(IBootSelection.Stub.asInterface(
++                    ServiceManager.checkService("org.lindroid.BootSelection")));
++        }
++        return mBootSelection;
++    }
++
++    private void refreshBootSelectionStatus() {
++        mLineageOsAvailable = false;
++        mLinuxAvailable = false;
++        mBootSelectionBusy = true;
++        mBackgroundExecutor.execute(() -> {
++            boolean lineage = false;
++            boolean linux = false;
++            boolean busy = true;
++            IBootSelection service = getBootSelection();
++            try {
++                if (service != null) {
++                    JSONObject status = new JSONObject(service.getStatus());
++                    lineage = status.optBoolean("lineageos_available", false);
++                    linux = status.optBoolean("linux_available", false);
++                    busy = status.optBoolean("busy", true);
++                }
++            } catch (RemoteException e) {
++                clearBootSelection(service);
++                Log.e(TAG, "Boot-selection status failed", e);
++            } catch (JSONException | ServiceSpecificException | SecurityException e) {
++                Log.e(TAG, "Boot-selection status failed", e);
++            }
++            final boolean newLineage = lineage;
++            final boolean newLinux = linux;
++            final boolean newBusy = busy;
++            mMainHandler.post(() -> {
++                mLineageOsAvailable = newLineage;
++                mLinuxAvailable = newLinux;
++                mBootSelectionBusy = newBusy;
++                if (mAdapter != null) mAdapter.notifyDataSetChanged();
++            });
++        });
++    }
++
++    @VisibleForTesting
++    void confirmRestartOs(String os) {
++        if (!isOsAvailable(os)) return;
++        SystemUIDialog dialog = new SystemUIDialog(mContext, SystemUIDialog.DEFAULT_THEME, true);
++        mRestartOsDialog = dialog;
++        dialog.setTitle(osTitle(os));
++        dialog.setMessage(com.android.systemui.res.R.string.global_action_os_default_message);
++        dialog.setButton(DialogInterface.BUTTON_NEGATIVE, mContext.getString(
++                com.android.systemui.res.R.string.global_action_os_restart_cancel),
++                (ignored, which) -> dialog.dismiss());
++        dialog.setButton(DialogInterface.BUTTON_POSITIVE, mContext.getString(
++                com.android.systemui.res.R.string.global_action_os_restart_confirm),
++                (ignored, which) -> {
++                    String unavailable = osUnavailableReason(os);
++                    dialog.dismiss();
++                    if (unavailable != null) {
++                        showRestartOsError(unavailable);
++                        return;
++                    }
++                    requestRestartOs(os);
++                });
++        dialog.setOnDismissListener(ignored -> {
++            if (mRestartOsDialog == dialog) mRestartOsDialog = null;
++        });
++        dialog.show();
++    }
++
++    private void requestRestartOs(String os) {
++        mBootSelectionBusy = true;
++        mBackgroundExecutor.execute(() -> {
++            String result;
++            IBootSelection service = getBootSelection();
++            try {
++                result = service == null ? "service-unavailable"
++                        : service.requestReboot(os, mLocalReboot);
++            } catch (RemoteException e) {
++                clearBootSelection(service);
++                result = e.getMessage() == null ? "backend-failed" : e.getMessage();
++            } catch (ServiceSpecificException | SecurityException e) {
++                result = e.getMessage() == null ? "backend-failed" : e.getMessage();
++            }
++            if (!"submitted".equals(result)) {
++                final String failure = result;
++                mMainHandler.post(() -> showRestartOsError(failure));
++            }
++        });
++    }
++
++    private void showRestartOsError(String reason) {
++        if (!isLocalUserUnlocked()) return;
++        SystemUIDialog dialog = new SystemUIDialog(mContext, SystemUIDialog.DEFAULT_THEME, true);
++        dialog.setTitle(com.android.systemui.res.R.string.global_action_os_restart_failed_title);
++        dialog.setMessage(mContext.getString(
++                com.android.systemui.res.R.string.global_action_os_restart_failed_message, reason));
++        dialog.setButton(DialogInterface.BUTTON_POSITIVE, mContext.getText(android.R.string.ok),
++                (ignored, which) -> dialog.dismiss());
++        dialog.show();
++        refreshBootSelectionStatus();
++    }
++
+     @VisibleForTesting
+     class ScreenshotAction extends SinglePressAction implements LongPressAction {
+         ScreenshotAction() {

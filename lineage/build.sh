@@ -160,6 +160,7 @@ repo_sync() {
 }
 
 phase_sync() {
+    reset_patches
     check_disk "${MIN_FREE_GB:-150}"
     seed_home
     repo_init
@@ -176,6 +177,7 @@ phase_sync() {
 # Delete and re-fetch projects whose checkout is incomplete. Only the named
 # projects' git dirs and work trees are removed; everything else is kept.
 phase_repair() {
+    reset_patches
     local manifest="$LOCK_DIR/manifest.xml" broken path name
     broken="$(python3 "$HERE/lock.py" verify "$WORK" "$manifest" 2>&1 >/dev/null \
         | sed -n 's/^FAIL: \([^:]*\): .*/\1/p')" || true
@@ -203,6 +205,7 @@ phase_lock() {
 }
 
 phase_checkout() {
+    reset_patches
     [ -f "$LOCK_DIR/manifest.xml" ] || die "no lock at $LOCK_DIR"
     seed_home
     # The lock already contains the device projects; leaving the local
@@ -269,6 +272,35 @@ install_overlay() {
     rsync -a --delete "$HERE/vendor-extra/" "$WORK/vendor/extra/"
 }
 
+# Patches to upstream projects live in lineage/patches/<project path>/, applied
+# in name order. A patched project is reset to its locked commit first, so an
+# edited or removed patch never lingers and a patch that no longer applies
+# fails the build rather than half-applying. The lock check (lock.py verify)
+# compares HEAD and the index only, so the patched work tree still verifies.
+patched_projects() {
+    (cd "$HERE/patches" 2>/dev/null && find . -name '*.patch' -printf '%h\n' | sed 's|^\./||' | sort -u)
+}
+
+reset_patches() {
+    local project
+    for project in $(patched_projects); do
+        [ -d "$WORK/$project/.git" ] || [ -L "$WORK/$project/.git" ] || continue
+        git -C "$WORK/$project" checkout -q -- .
+    done
+}
+
+install_patches() {
+    local project patch
+    reset_patches
+    for project in $(patched_projects); do
+        for patch in "$HERE/patches/$project"/*.patch; do
+            git -C "$WORK/$project" apply --whitespace=nowarn "$patch" \
+                || die "$(basename "$patch") does not apply to $project"
+            echo ">>> applied $project/$(basename "$patch")"
+        done
+    done
+}
+
 phase_build() {
     local device="${1:?usage: build DEVICE [--developer]}" release variant devmode=""
     case "${2:-}" in
@@ -280,6 +312,7 @@ phase_build() {
     python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
     install_keys
     install_overlay
+    install_patches
     # One flag drives the variant and the extras so they cannot disagree.
     # Stock: user, ro.debuggable=0, adb authorised and unrooted.
     # Developer: userdebug plus WITH_ADB_INSECURE (ro.debuggable=1, no adb
