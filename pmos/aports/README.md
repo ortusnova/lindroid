@@ -15,6 +15,7 @@ a reason found on our hardware, and record it below.
 |---|---|---|
 | [emilyastranova/guacamole_nura](https://github.com/emilyastranova/guacamole_nura) | `70e6dd14271584e81555bc01ce57971bc8d3bdf9` (2026-11-24) | Kernel patches `0004`-`0051`, kernel config, device tree, device package files |
 | [jboptical/guacamole-linux-kit](https://github.com/jboptical/guacamole-linux-kit) | `677763d1d856bcd1f497481a9428c79bb2aa1790` (2026-10-28) | Kernel patches `0101`, `0103`, `0104`, `0105` |
+| [Sr-0w/hotdog-linux-bringup](https://github.com/Sr-0w/hotdog-linux-bringup) | `47087509c4289c2580c54f5433e55366b2e00445` (2026-08-29) | `libcamera` package |
 | [M1DNYT3/firmware-oneplus-guacamole](https://github.com/M1DNYT3/firmware-oneplus-guacamole) | `f071a51faf6f6250c35662e8091deb2cb484a025` | GPU zap shader, downloaded at build time |
 | pmaports `v26.06` | `pmos/lock.toml` | Kernel patches `0001`-`0003`, `deviceinfo` |
 
@@ -32,8 +33,9 @@ together.
 
 The copied files keep their upstream licences: kernel patches and the device
 tree are GPL-2.0 (the device tree is dual BSD-3-Clause where its header says
-so), guacamole_nura and guacamole-linux-kit are GPL-3.0, and pmaports files are
-as marked in their headers. Firmware is proprietary and is never stored here.
+so), guacamole_nura and guacamole-linux-kit are GPL-3.0, hotdog-linux-bringup
+is GPL-2.0 (libcamera itself is LGPL-2.1-or-later), and pmaports files are as
+marked in their headers. Firmware is proprietary and is never stored here.
 
 ## linux-postmarketos-qcom-sm8150
 
@@ -84,6 +86,36 @@ Local changes:
 Not packaged yet: the sensor files (`guacamole-sensors-*.tar.gz`, the registry
 import, the `hexagonrpcd` and `iio-sensor-proxy` rules) and the OpenRC
 subpackage.
+
+## libcamera
+
+hotdog-linux-bringup `aports/temp/libcamera` (libcamera 0.7.2, release r12),
+copied whole with no local changes. It replaces pmaports `temp/libcamera`
+(0.7.1) and adds the sensor data and tuning files for the S5K3M5, IMX586 and
+IMX481, without which libcamera logs "Failed to create camera sensor helper".
+
+This is not guacamole_nura's `device/testing/libcamera`, for a reason found on
+our release: that package is libcamera 0.8.0, made for postmarketOS edge.
+v26.06 ships 0.7.1, and its binary `pipewire-libs` (which holds the libcamera
+plugin; `pipewire-spa-libcamera` is an empty package in v26.06) and
+`plasma-camera` both link `libcamera.so.0.7`. Taking 0.8.0 would mean forking
+both. The 7T Pro package stays on the 0.7 library, and its three sensor-data
+patches and four tuning files are byte-identical to guacamole_nura's (which
+took them from it). They do not apply to 0.7.1, so the package version moves
+to 0.7.2 with them.
+
+Differences from guacamole_nura's package that come with this choice: the
+contrast autofocus is the 7T Pro original (`0005`) with its follow-ups
+`0008`-`0010`, not guacamole_nura's port to 0.8.0 (`0006`); the IMX471 front
+sensor data is a patch (`0007`) because 0.7.2 does not have it; the quad-Bayer
+and output-size patches of the 0.8.0 package are absent.
+
+Not copied: the 7T Pro device package turns off WirePlumber's libcamera
+monitor (`90-hotdog-camera.conf`) because it kept the camera graph open
+there. Here `cam` captured from all three sensors and Plasma Camera took a
+photo with the monitor running, so it stays on, as in guacamole_nura.
+
+`libcamera-tools` (`cam`) is not part of the image; install it to test.
 
 ## firmware-oneplus-guacamole
 
