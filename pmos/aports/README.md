@@ -78,7 +78,7 @@ Local changes:
   starts instead of when the root filesystem's udev loads them. guacamole_nura
   made the driver a module because the built-in one hung about every second
   boot once the DisplayPort controller was enabled; as a module loaded from
-  the initramfs it came up in 6 of 6 boots here (2026-11-28). If boots start
+  the initramfs it came up in 5 of 5 boots here (2026-11-28). If boots start
   hanging with a dark screen, remove this file first.
 
 Not packaged yet: the sensor files (`guacamole-sensors-*.tar.gz`, the registry
