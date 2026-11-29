@@ -13,8 +13,8 @@ a reason found on our hardware, and record it below.
 
 | Project | Commit | Used for |
 |---|---|---|
-| [emilyastranova/guacamole_nura](https://github.com/emilyastranova/guacamole_nura) | `70e6dd14271584e81555bc01ce57971bc8d3bdf9` (2026-11-24) | Kernel patches `0004`-`0051`, kernel config, device tree, device package files |
-| [jboptical/guacamole-linux-kit](https://github.com/jboptical/guacamole-linux-kit) | `677763d1d856bcd1f497481a9428c79bb2aa1790` (2026-10-28) | Kernel patches `0101`, `0103`, `0104`, `0105` |
+| [emilyastranova/guacamole_nura](https://github.com/emilyastranova/guacamole_nura) | `70e6dd14271584e81555bc01ce57971bc8d3bdf9` (2026-11-24) | Kernel patches `0004`-`0051`, kernel config, device tree, device package files, `hexagonrpcd`, `iio-sensor-proxy` |
+| [jboptical/guacamole-linux-kit](https://github.com/jboptical/guacamole-linux-kit) | `677763d1d856bcd1f497481a9428c79bb2aa1790` (2026-10-28) | Kernel patches `0101`, `0103`, `0104`, `0105`; where the sensor files are read from |
 | [Sr-0w/hotdog-linux-bringup](https://github.com/Sr-0w/hotdog-linux-bringup) | `47087509c4289c2580c54f5433e55366b2e00445` (2026-08-29) | `libcamera` package |
 | [M1DNYT3/firmware-oneplus-guacamole](https://github.com/M1DNYT3/firmware-oneplus-guacamole) | `f071a51faf6f6250c35662e8091deb2cb484a025` | GPU zap shader, downloaded at build time |
 | pmaports `v26.06` | `pmos/lock.toml` | Kernel patches `0001`-`0003`, `deviceinfo` |
@@ -84,9 +84,39 @@ Local changes:
   the initramfs it came up in 5 of 5 boots here (2026-11-28). If boots start
   hanging with a dark screen, remove this file first.
 
-Not packaged yet: the sensor files (`guacamole-sensors-*.tar.gz`, the registry
-import, the `hexagonrpcd` and `iio-sensor-proxy` rules) and the OpenRC
-subpackage.
+- The sensor tarball is named and made differently, see below.
+
+Not packaged: the OpenRC subpackage.
+
+### The sensor files
+
+The sensors sit behind the SLPI sensor DSP. `hexagonrpcd` serves it the
+files in `/usr/share/qcom` (sensor configuration and DSP libraries from the
+stock partitions), `guacamole-sensors-registry` imports this phone's sensor
+registry from `persist` on first boot, and `iio-sensor-proxy` offers the
+sensors on D-Bus. All of it is guacamole_nura's.
+
+The stock files are not downloadable, and the registry snapshot is one phone's
+calibration, so the tarball is never stored in git. To make it, with the phone
+running this port and connected:
+
+1. `PHONE_SSH="ssh ... user@172.16.42.1" pmos/extract-sensor-files.sh <outdir>`
+2. Copy `guacamole-sensors-<date>.tar.gz` to
+   `$LINDROID_PMOS/blobs/device/testing/device-oneplus-guacamole/`.
+3. Set `_sensors` and the tarball's checksum in the APKBUILD.
+
+Local changes, both for reasons found on our phone:
+
+- `pmos/extract-sensor-files.sh` replaces guacamole_nura's
+  `scripts/extract_sensor_files.sh`. That script reads slot b only; our slot
+  b holds a LineageOS vendor image, so the script takes the first slot that
+  has the files (b, then a), as guacamole-linux-kit's `setup-sensors.sh` does.
+  Both `dsp` slots are byte-identical here. It reads `persist` with `debugfs`
+  instead of mounting it, as the kit and the registry import do: `persist` is
+  an identity partition and is never mounted by us.
+- The files are from an OxygenOS 12 vendor (the kit's base), not OxygenOS 11
+  (guacamole_nura's). This unit's registry names an LSM6DS3C accelerometer;
+  guacamole_nura's phone has an LSM6DSM. The mount matrix rule is unchanged.
 
 ## libcamera
 
@@ -117,6 +147,15 @@ there. Here `cam` captured from all three sensors and Plasma Camera took a
 photo with the monitor running, so it stays on, as in guacamole_nura.
 
 `libcamera-tools` (`cam`) is not part of the image; install it to test.
+
+## hexagonrpcd, iio-sensor-proxy
+
+guacamole_nura `device/testing/hexagonrpcd` (0.4.0, release r4) and
+`device/testing/iio-sensor-proxy` (3.9, release r3), unchanged. Each is
+Alpine 3.24's own package plus patches (writable file service for the sensor
+DSP; open the sensors before exporting the D-Bus interface), with the release
+one above Alpine's. If Alpine raises its release, raise these too, or the
+unpatched package wins.
 
 ## plasma-camera
 
@@ -154,9 +193,6 @@ Local changes:
 - The audio DSP image (`adsp.*`) is added from the same M1DNYT3 commit.
   guacamole_nura's `docs/PORTING.md` lists it as part of this package, the
   device tree asks for it, and its APKBUILD leaves it out.
-- The sensor DSP image (`slpi.*`) is left out until the sensor files above are
-  packaged. Without `hexagonrpcd` serving it, the DSP crashes and restarts
-  every 40 seconds.
 
 ### The firmware tarball
 
@@ -175,6 +211,16 @@ the same layout. To make the tarball:
 
 For another LineageOS build, change `_losfw` and the tarball's checksum in the
 APKBUILD.
+
+## Known open
+
+Checked against the reference projects on 2026-11-29; nothing here is fixed.
+
+- **Sensor registry updates are not saved.** At each boot the sensor DSP tries
+  about 650 times to create `temp.json` next to the registry, which
+  `hexagonrpcd` maps to the read-only `/usr/share/qcom/sensors`. The sensors
+  work from the registry imported from `persist`; runtime calibration updates
+  are lost.
 
 ## Checksums
 

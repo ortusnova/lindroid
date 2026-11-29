@@ -25,9 +25,15 @@ def test_checksums_are_current(apkbuild):
 
 @pytest.mark.parametrize("apkbuild", APKBUILDS, ids=lambda p: p.parent.name)
 def test_every_local_file_is_a_source(apkbuild):
-    """A file left out of source= never reaches the build."""
+    """A file left out of source= never reaches the build.
+
+    Install scripts are the exception: abuild takes them from install=.
+    """
     text = apkbuild.read_text()
     listed = set(re.findall(r"^[0-9a-f]{128}  (\S+)$", text, re.M))
+    scripts = re.search(r'^install="([^"]*)"', text, re.M)
+    pkgname = re.search(r"^pkgname=(\S+)$", text, re.M).group(1)
+    listed |= {n.replace("$pkgname", pkgname) for n in (scripts.group(1).split() if scripts else [])}
     present = {p.name for p in apkbuild.parent.iterdir() if p.name != "APKBUILD"}
     assert present <= listed
 
