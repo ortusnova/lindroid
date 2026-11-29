@@ -71,15 +71,21 @@ Each task ends with a check that proves it, then a commit.
 6. **Port the boot-selection service.** Forward-port `vendor-extra/bootselect`
    (Boot HAL service, AIDL, SELinux policy) from LOS 20 to LOS 24. Check: its
    unit tests pass in the tree, and on the phone the service switches the
-   active slot.
+   active slot. *(built: AIDL boot HAL, 12 host tests pass; hardware pending)*
 7. **Port the SystemUI power menu.** Forward-port
    `0001-systemui-dualboot-power-menu.patch`. Check: the power menu offers
    "Reboot to postmarketOS" and the choice persists across normal reboots.
+   *(built: lineage/patches/frameworks/base, label from ro.lindroid.linux_name;
+   hardware pending)*
 8. **postmarketOS on slot B.** Build `oneplus-guacamole` with pmbootstrap and
    the **Plasma Mobile** UI (not Phosh), rootfs on `linuxroot`, boot image on
    `boot_b`. Check: slot B boots pmOS and
-   LOS on slot A still boots.
+   LOS on slot A still boots. *(built rootless with pmbootstrap 3.12.1 in podman;
+   boot_b and linuxroot written once; `fastboot erase dtbo_b` hung the
+   bootloader, so dtbo_b is now zero-filled by flashing instead)*
 9. **Linux-side power menu.** A pmOS reboot action that selects slot A.
+   *(built: pmos/overlay launcher + polkit + qbootctl; qbootctl.service marks
+   slot b successful at boot; hardware pending)*
    Check: a full A, B, A, B cycle that passes on hardware.
 
 ## Source update policy
