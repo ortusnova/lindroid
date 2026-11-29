@@ -1,0 +1,6 @@
+#!/bin/sh
+# Launcher entry: confirm, then switch to LineageOS through polkit.
+kdialog --title "Restart into LineageOS" \
+    --yesno "LineageOS will remain the default for ordinary restarts." \
+    --yes-label Restart --no-label Cancel || exit 0
+exec pkexec /usr/libexec/lindroid/switch-os lineageos

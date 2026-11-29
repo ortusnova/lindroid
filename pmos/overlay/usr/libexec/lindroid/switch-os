@@ -1,0 +1,21 @@
+#!/bin/sh
+# switch-os: make another OS the persistent default and reboot into it.
+# Runs as root through pkexec (polkit action org.lindroid.switch-os).
+#
+# Slots are fixed for lindroid dual boot: LineageOS on a, Linux on b. The
+# selection persists for ordinary reboots, matching the LineageOS power menu.
+set -eu
+
+case "${1:-}" in
+    lineageos) slot=a ;;
+    linux) slot=b ;;
+    *) echo "usage: switch-os lineageos|linux" >&2; exit 64 ;;
+esac
+
+qbootctl -s "$slot"
+current="$(qbootctl -a 2>/dev/null | sed -n 's/^Active slot: _\{0,1\}\([ab]\).*/\1/p')"
+if [ -n "$current" ] && [ "$current" != "$slot" ]; then
+    echo "switch-os: active slot is $current after selecting $slot" >&2
+    exit 1
+fi
+systemctl reboot

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Restart into LineageOS
+Comment=Make LineageOS the default and restart into it
+Exec=/usr/libexec/lindroid/restart-into-lineageos
+Icon=system-reboot
+Categories=System;
+X-KDE-FormFactor=handset;tablet;desktop

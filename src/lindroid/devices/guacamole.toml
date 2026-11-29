@@ -22,6 +22,10 @@ pmos_device = "oneplus-guacamole"
 # user's choice for the 7 Pro.
 pmos_ui = "plasma-mobile"
 pmos_user = "user"
+# qbootctl: slot switching, and its systemd unit marks slot b successful at
+# each boot so the bootloader does not fall back to slot a. kdialog: the
+# confirmation for "Restart into LineageOS" (pmos/overlay).
+pmos_packages = ["qbootctl", "kdialog"]
 # The postmarketOS ext4 is built at exactly this size (bytes of linuxroot,
 # sectors 31678464-61409274 x 4096), so it never needs resizing on the phone.
 rootfs_bytes = 121777401856

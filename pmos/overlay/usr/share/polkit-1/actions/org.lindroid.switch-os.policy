@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Switching OS is a reboot with a slot selection, so it gets the same
+     defaults as org.freedesktop.login1.reboot: allowed for the active local
+     session, refused otherwise. -->
+<policyconfig>
+  <action id="org.lindroid.switch-os">
+    <description>Restart into another operating system</description>
+    <message>Authentication is required to change the default operating system</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/lindroid/switch-os</annotate>
+  </action>
+</policyconfig>

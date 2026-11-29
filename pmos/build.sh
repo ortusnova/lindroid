@@ -38,7 +38,7 @@ data = tomllib.load(open(sys.argv[1], "rb"))
 value = data
 for key in sys.argv[2].split("."):
     value = value[key]
-print(value)
+print(",".join(value) if isinstance(value, list) else value)
 PY
 }
 
@@ -74,10 +74,11 @@ pmaports() {
 }
 
 write_config() {
-    local device=$1 pmos_device ui user
+    local device=$1 pmos_device ui user packages
     pmos_device="$(profile "$device" linux.pmos_device)"
     ui="$(profile "$device" linux.pmos_ui)"
     user="$(profile "$device" linux.pmos_user)"
+    packages="$(profile "$device" linux.pmos_packages)"
     cat > "$ROOT/work/pmbootstrap_v3.cfg" <<EOF
 [pmbootstrap]
 aports = /work/pmaports
@@ -89,7 +90,7 @@ hostname = $device
 timezone = America/Denver
 locale = en_US.UTF-8
 service_manager = systemd
-extra_packages = none
+extra_packages = $packages
 ssh_keys = True
 ssh_key_glob = /ssh/*.pub
 jobs = $(nproc)
@@ -160,6 +161,9 @@ phase_assemble() {
         sudo cp /opt/pmbootstrap/pmb/data/keys/*.pub \$S/etc/apk/keys/
         sudo cp /work/pmb/cache_apk_aarch64/APKINDEX.*.tar.gz \$S/var/cache/apk/ 2>/dev/null || true
         sudo sed -i '/\/mnt\/pmbootstrap\/packages/d' \$S/etc/apk/repositories
+        # lindroid's own files (pmos/overlay): the OS switch and its launcher.
+        sudo rsync -a --chown=root:root /port/overlay/ \$S/
+        sudo chmod 755 \$S/usr/libexec/lindroid/*
         # copy_ssh_keys
         sudo mkdir -p \$S/home/$user/.ssh
         cat /ssh/*.pub | sudo tee \$S/home/$user/.ssh/authorized_keys >/dev/null
