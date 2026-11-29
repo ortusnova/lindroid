@@ -93,6 +93,12 @@ pmaports() {
         rsync -a --delete "$HERE/aports/$rel/" "$dir/$rel/"
         echo ">>> replaced pmaports $rel"
     done < <(find "$HERE/aports" -name APKBUILD | sort)
+    # Sources that cannot be downloaded or stored in git (proprietary
+    # firmware extracted from a LineageOS build) wait in $ROOT/blobs, in the
+    # same layout. pmos/aports/README.md says how to make them.
+    if [ -d "$ROOT/blobs" ]; then
+        rsync -a "$ROOT/blobs/" "$dir/"
+    fi
 }
 
 write_config() {

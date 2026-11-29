@@ -64,17 +64,44 @@ Local changes:
   (header version 0, DTB appended) is the one our phone's bootloader has
   booted from `boot_b`, so it stays.
 - Everything else: guacamole_nura `device/testing/device-oneplus-guacamole`.
-  Only the charge policy, the DisplayPort hotplug rule, the Wi-Fi shutdown
-  unit and the Plasma Mobile preset are packaged so far.
+
+Not packaged yet: the sensor files (`guacamole-sensors-*.tar.gz`, the registry
+import, the `hexagonrpcd` and `iio-sensor-proxy` rules) and the OpenRC
+subpackage.
 
 ## firmware-oneplus-guacamole
 
-A cut-down guacamole_nura `firmware-oneplus-guacamole`: the GPU zap shader
-only.
+guacamole_nura `firmware-oneplus-guacamole`, release r6.
 
 Local changes:
 
 - Files install under `/usr/lib/firmware`. v26.06 has a merged `/usr`.
+- The firmware tarball is cut from LineageOS 24.0 nightly 20261123 instead of
+  20261011. It carries the same WLAN build (`WLAN.HL.3.0.c8-00232`).
+- The audio DSP image (`adsp.*`) is added from the same M1DNYT3 commit.
+  guacamole_nura's `docs/PORTING.md` lists it as part of this package, the
+  device tree asks for it, and its APKBUILD leaves it out.
+- The sensor DSP image (`slpi.*`) is left out until the sensor files above are
+  packaged. Without `hexagonrpcd` serving it, the DSP crashes and restarts
+  every 40 seconds.
+
+### The firmware tarball
+
+Wi-Fi, Bluetooth and IPA firmware is proprietary and comes from a LineageOS
+build, so it is neither downloadable by the APKBUILD nor stored in git.
+`pmos/build.sh` copies `$LINDROID_PMOS/blobs/` over the pmaports checkout, in
+the same layout. To make the tarball:
+
+1. Download `lineage-24.0-20261123-nightly-guacamole-signed.zip` from
+   download.lineageos.org (sha256
+   `ec80370614341207e4ae92762c7c9d84f754a83db217bf3f94da6163d401a35a`).
+2. Run guacamole_nura's `scripts/extract_lineage_firmware.py <zip> <outdir>`
+   (needs `mcopy` and `debugfs`). The output is deterministic.
+3. Copy `firmware-oneplus-guacamole-24.0-20261123.tar.gz` to
+   `$LINDROID_PMOS/blobs/device/testing/firmware-oneplus-guacamole/`.
+
+For another LineageOS build, change `_losfw` and the tarball's checksum in the
+APKBUILD.
 
 ## Checksums
 
