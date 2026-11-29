@@ -11,7 +11,7 @@ from pathlib import Path
 import json
 import time
 
-from lindroid import adb, builds, detect, devices, fastboot, flash, gpt, guard, identity, lineage, signing, state
+from lindroid import adb, builds, detect, device, devices, flash, gpt, guard, identity, lineage, recovery, signing, state
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -219,13 +219,13 @@ def cmd_flash_pmos(args: argparse.Namespace) -> int:
     print(f"build {build_dir.name}")
     for partition, image in p.writes:
         print(f"  {partition:<10} <- {image.name} ({image.stat().st_size // 2**20} MiB)")
-    for partition in p.erases:
-        print(f"  {partition:<10} erase")
-    print(f"then: set_active {p.slot}, reboot into postmarketOS")
+    for partition in p.zero_fills:
+        print(f"  {partition:<10} <- zeros, written on the phone")
+    print(f"written from recovery and read back; then set_active {p.slot} via fastbootd, boot postmarketOS")
     if not args.yes:
         print("plan only; pass --yes to flash")
         return 0
-    flash.execute(p, phone, fastboot)
+    flash.execute(p, recovery.Recovery(phone.serial), device)
     print("rebooting into postmarketOS; first boot takes a few minutes")
     return 0
 
@@ -243,7 +243,7 @@ def cmd_flash_lineage(args: argparse.Namespace) -> int:
     print(f"build {build_dir.name}")
     for partition, image in p.writes:
         print(f"  {partition:<10} <- {image.name} ({image.stat().st_size // 2**20} MiB)")
-    print(f"then: set_active {p.slot}, reboot")
+    print(f"written from recovery and read back; then set_active {p.slot} via fastbootd, boot")
     if not _last_flash_path(phone.serial).exists():
         print("WARNING: lindroid has never flashed this phone. If its current OS is signed")
         print("  with other keys, format data after this flash: `adb reboot recovery`, then")
@@ -251,10 +251,10 @@ def cmd_flash_lineage(args: argparse.Namespace) -> int:
     if not args.yes:
         print("plan only; pass --yes to flash")
         return 0
-    flash.execute(p, phone, fastboot)
+    flash.execute(p, recovery.Recovery(phone.serial), device)
     _last_flash_path(phone.serial).write_text(json.dumps(
         {"build": str(build_dir), "props": p.build, "slot": p.slot}, indent=2) + "\n")
-    print(f"rebooting; run `lindroid flash verify --serial {phone.serial}`")
+    print(f"booted; run `lindroid flash verify --serial {phone.serial}`")
     return 0
 
 

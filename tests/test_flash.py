@@ -1,5 +1,6 @@
 import hashlib
 import json
+import struct
 
 import pytest
 
@@ -61,10 +62,10 @@ def make_pmos_build(tmp_path):
     return d
 
 
-def test_linux_plan_writes_slot_b_and_linuxroot_and_erases_dtbo_b(tmp_path):
+def test_linux_plan_writes_slot_b_and_linuxroot_and_zeroes_dtbo_b(tmp_path):
     p = flash.plan_linux(GUAC, "S", make_pmos_build(tmp_path))
     assert [w[0] for w in p.writes] == ["boot_b", "linuxroot"]
-    assert p.erases == ("dtbo_b",)
+    assert p.zero_fills == ("dtbo_b",)
     assert p.slot == "b"
 
 
@@ -79,56 +80,58 @@ def test_linux_writes_cannot_reach_identity():
         guard.check_linux_write(GUAC, "modemst1")
 
 
-class FakeFastboot:
-    def __init__(self, unlocked="yes"):
-        self.calls, self.unlocked = [], unlocked
+class FakeRecovery:
+    def __init__(self, log):
+        self.log = log
 
-    def wait(self, serial):
-        self.calls.append(("wait",))
+    def require(self):
+        self.log.append(("require",))
 
-    def getvar(self, serial, name):
-        return {"unlocked": self.unlocked, "current-slot": "a"}[name]
+    def write_image(self, label, image, log=None):
+        self.log.append(("image", label))
 
-    def flash(self, serial, partition, image):
-        self.calls.append(("flash", partition))
+    def write_sparse(self, label, image, log=None):
+        self.log.append(("sparse", label))
 
-    def erase(self, serial, partition):
-        self.calls.append(("erase", partition))
-
-    def set_active(self, serial, slot):
-        self.calls.append(("set_active", slot))
-
-    def reboot(self, serial, target=None):
-        self.calls.append(("reboot", target))
+    def zero(self, label, log=None):
+        self.log.append(("zero", label))
 
 
-class FakePhone:
-    serial = "S"
+class FakeDevice:
+    def __init__(self, log):
+        self.log = log
 
-    def _adb(self, *args):
-        self.rebooted = args
+    def goto(self, serial, state, log=None):
+        self.log.append(("goto", state))
 
+    def set_active(self, serial, slot, log=None):
+        self.log.append(("set_active", slot))
 
-def test_execute_flashes_then_selects_slot_then_reboots_normally(tmp_path):
-    # Not `reboot recovery`: the 7 Pro bootloader accepts it and boots Android.
-    p = flash.plan(GUAC, "S", make_build(tmp_path))
-    fb = FakeFastboot()
-    flash.execute(p, FakePhone(), fb, log=lambda *_: None)
-    assert fb.calls == [("wait",)] + [("flash", w[0]) for w in p.writes] + [
-        ("set_active", "a"), ("reboot", None)]
+    def reboot(self, serial, log=None):
+        self.log.append(("reboot",))
 
 
-def test_linux_execute_erases_after_flashing_then_selects_b(tmp_path):
+def run(p):
+    calls = []
+    flash.execute(p, FakeRecovery(calls), FakeDevice(calls), log=lambda *_: None)
+    return calls
+
+
+def sparse_file(path):
+    path.write_bytes(struct.pack("<I", 0xED26FF3A) + bytes(24))
+
+
+def test_lineage_writes_happen_in_recovery_then_slot_a_then_android(tmp_path):
+    d = make_build(tmp_path)
+    sparse_file(d / "system.img")
+    calls = run(flash.Plan("S", "a", tuple((f"{n}_a", d / f"{n}.img") for n in
+                                           ("boot", "system")), {}))
+    assert calls == [("goto", "recovery"), ("require",), ("image", "boot_a"),
+                     ("sparse", "system_a"), ("set_active", "a"), ("goto", "android")]
+
+
+def test_linux_never_touches_the_bootloader_and_zeroes_on_the_phone(tmp_path):
     p = flash.plan_linux(GUAC, "S", make_pmos_build(tmp_path))
-    fb = FakeFastboot()
-    flash.execute(p, FakePhone(), fb, log=lambda *_: None)
-    assert fb.calls == [("wait",), ("flash", "boot_b"), ("flash", "linuxroot"),
-                        ("erase", "dtbo_b"), ("set_active", "b"), ("reboot", None)]
-
-
-def test_locked_bootloader_stops_before_any_write(tmp_path):
-    p = flash.plan(GUAC, "S", make_build(tmp_path))
-    fb = FakeFastboot(unlocked="no")
-    with pytest.raises(flash.FlashError, match="locked"):
-        flash.execute(p, FakePhone(), fb, log=lambda *_: None)
-    assert not [c for c in fb.calls if c[0] == "flash"]
+    calls = run(p)
+    assert calls == [("goto", "recovery"), ("require",), ("image", "boot_b"),
+                     ("image", "linuxroot"), ("zero", "dtbo_b"), ("set_active", "b"), ("reboot",)]

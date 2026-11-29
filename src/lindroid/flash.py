@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from lindroid import builds, guard, identity
+from lindroid import builds, guard, identity, sparse
 from lindroid.devices import Device
 
 
@@ -47,7 +47,7 @@ class LinuxPlan:
     serial: str
     slot: str
     writes: tuple[tuple[str, Path], ...]
-    erases: tuple[str, ...]
+    zero_fills: tuple[str, ...]  # partitions zeroed on the phone, then read back
     build: dict
 
 
@@ -57,14 +57,16 @@ def plan_linux(device: Device, serial: str, build_dir: Path) -> LinuxPlan:
     props = json.loads((build_dir / "build.json").read_text())
     slot, rootfs = device.linux["slot"], device.linux["rootfs_partition"]
     writes = ((f"boot_{slot}", build_dir / "boot.img"), (rootfs, build_dir / "linuxroot.img"))
-    erases = tuple(f"{name}_{slot}" for name in device.linux.get("erase", []))
     for label, image in writes:
         if not image.is_file():
             raise FlashError(f"{image} missing")
         guard.check_linux_write(device, label)
-    for label in erases:
+    fills = []
+    for name in device.linux.get("erase", []):
+        label = f"{name}_{slot}"
         guard.check_linux_write(device, label)
-    return LinuxPlan(serial, slot, writes, erases, props)
+        fills.append(label)
+    return LinuxPlan(serial, slot, writes, tuple(fills), props)
 
 
 def gate(device: Device, phone) -> identity.Backup:
@@ -77,24 +79,30 @@ def gate(device: Device, phone) -> identity.Backup:
     return reference
 
 
-def execute(p: Plan, phone, fastboot, log=print) -> None:
-    """Reboot to the bootloader, flash the plan, select its slot, reboot.
+def execute(p, rec, device, log=print) -> None:
+    """Write the plan from recovery, prove every write, select the slot, boot.
 
-    Ends with a normal reboot. The OnePlus 7 Pro bootloader accepts
-    `fastboot reboot recovery` and then boots Android anyway (2026-11-28), so
-    recovery is reached from Android with `adb reboot recovery` instead.
+    Writes go through `rec` (lindroid.recovery.Recovery) in Lineage recovery,
+    never through the bootloader's fastboot: on 2026-11-28 the 7 Pro
+    bootloader wedged after a large sparse flash and an `erase`, as the 6T's
+    did, and the 6T's fastboot once reported OKAY for a linuxroot that read
+    back corrupt. Every write is hashed back before anything reboots, and the
+    slot is selected through fastbootd (the boot HAL), a small command.
     """
-    phone._adb("reboot", "bootloader")
-    fastboot.wait(p.serial)
-    if fastboot.getvar(p.serial, "unlocked") != "yes":
-        raise FlashError("bootloader is locked")
-    log(f"bootloader up; current slot {fastboot.getvar(p.serial, 'current-slot')}")
+    device.goto(p.serial, "recovery", log)
+    rec.require()
     for partition, image in p.writes:
-        log(f"flashing {partition} <- {image.name}")
-        fastboot.flash(p.serial, partition, str(image))
-    for partition in getattr(p, "erases", ()):
-        log(f"erasing {partition}")
-        fastboot.erase(p.serial, partition)
-    fastboot.set_active(p.serial, p.slot)
-    log(f"slot {p.slot} active; rebooting")
-    fastboot.reboot(p.serial)
+        log(f"writing {partition} <- {image.name}")
+        if sparse.is_sparse(image):
+            rec.write_sparse(partition, image, log)
+        else:
+            rec.write_image(partition, image, log)
+    for partition in getattr(p, "zero_fills", ()):
+        log(f"zeroing {partition}")
+        rec.zero(partition, log)
+    device.set_active(p.serial, p.slot, log)
+    log(f"slot {p.slot} active; booting it")
+    if isinstance(p, Plan):
+        device.goto(p.serial, "android", log)  # LineageOS: wait for adb and boot_completed
+    else:
+        device.reboot(p.serial, log)  # Linux has no adb; it is checked over ssh
