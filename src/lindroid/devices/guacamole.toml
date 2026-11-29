@@ -22,6 +22,10 @@ pmos_device = "oneplus-guacamole"
 # user's choice for the 7 Pro.
 pmos_ui = "plasma-mobile"
 pmos_user = "user"
+# Login password of that user: also the lock screen PIN and the sudo
+# password. A development phone, so a short PIN (user's choice). SSH takes
+# keys only (pmos/overlay), so the PIN is no use over the network.
+pmos_password = "1234"
 # qbootctl: slot switching, and its systemd unit marks slot b successful at
 # each boot so the bootloader does not fall back to slot a. kdialog: the
 # confirmation for "Restart into LineageOS" (pmos/overlay).

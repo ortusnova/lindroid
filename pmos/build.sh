@@ -132,12 +132,20 @@ is_default_channel = False
 EOF
 }
 
-# A random login password for the device user, kept owner-only; this is a
-# development phone and the password is shown by `lindroid pmos password`.
+# Print the device user's login password. It is also the lock screen PIN and
+# the sudo password. A profile may set one (linux.pmos_password); without it
+# a random one is generated once and kept owner-only in $ROOT/secrets.
 password() {
+    local device=$1 pin
+    pin="$(profile "$device" linux.pmos_password 2>/dev/null || true)"
+    if [ -n "$pin" ]; then
+        printf '%s\n' "$pin"
+        return
+    fi
     mkdir -p "$ROOT/secrets"
     chmod 700 "$ROOT/secrets"
     [ -s "$ROOT/secrets/password" ] || (umask 077; openssl rand -base64 12 | tr -d '/+=' > "$ROOT/secrets/password")
+    cat "$ROOT/secrets/password"
 }
 
 phase_install() {
@@ -145,13 +153,12 @@ phase_install() {
     ls "$ROOT/ssh/"*.pub >/dev/null 2>&1 || die "no public keys in $ROOT/ssh"
     pmaports
     write_config "$device"
-    password
     # What `pmbootstrap init` would create: the work dir and its format
     # version, read from the pinned pmbootstrap rather than hard-coded.
     in_container "mkdir -p /work/pmb && [ -f /work/pmb/version ] ||
         python3 -c 'import sys; sys.path.insert(0, \"/opt/pmbootstrap\"); import pmb.config; print(pmb.config.work_version)' > /work/pmb/version"
-    in_container "pmbootstrap -c /work/pmbootstrap_v3.cfg -y --details-to-stdout install \
-        --no-image --password \"\$(cat /dev/stdin)\"" < "$ROOT/secrets/password"
+    password "$device" | in_container "pmbootstrap -c /work/pmbootstrap_v3.cfg -y --details-to-stdout install \
+        --no-image --password \"\$(cat /dev/stdin)\""
 }
 
 # Build packages on their own, ahead of `install` (the kernel takes the
