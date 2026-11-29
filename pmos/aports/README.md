@@ -251,6 +251,9 @@ Checked against the reference projects on 2026-11-29; nothing here is fixed.
   `hexagonrpcd` maps to the read-only `/usr/share/qcom/sensors`. The sensors
   work from the registry imported from `persist`; runtime calibration updates
   are lost.
+- **Suspend.** The phone does not wake from s2idle. Automatic suspend is off
+  (`pmos/overlays/guacamole/etc/xdg/powerdevilrc`); an explicit suspend still
+  ends in a reset or a dark phone.
 
 ## Checksums
 
