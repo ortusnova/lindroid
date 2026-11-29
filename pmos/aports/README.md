@@ -84,6 +84,16 @@ Local changes:
   the initramfs it came up in 5 of 5 boots here (2026-11-28). If boots start
   hanging with a dark screen, remove this file first.
 
+- `kernel-cmdline.conf` is ours; no reference project has it. The OnePlus
+  bootloader appends a bare `debug` to the kernel command line and systemd
+  then logs at debug level (about 34,000 journal lines two minutes into a
+  boot). systemd applies command-line settings in order, so a
+  `systemd.log_level=` of ours, which comes earlier, loses; checked on the
+  phone with systemd's own `SYSTEMD_PROC_CMDLINE` override. An environment
+  variable wins over the command line, so the file sets `SYSTEMD_LOG_LEVEL=info`
+  for systemd (the kernel hands it to init) and, with `systemd.setenv=`, for
+  the services it starts. For a debug session: `systemd-analyze log-level
+  debug`.
 - The sensor tarball is named and made differently, see below.
 
 Not packaged: the OpenRC subpackage.
