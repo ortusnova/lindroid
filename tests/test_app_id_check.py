@@ -1,14 +1,18 @@
 import importlib.machinery
 import importlib.util
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "pmos/ui/plasma-mobile/usr/libexec/lindroid/app-id-check"
 
+# No bytecode cache: it would land next to the script and be copied into images.
+sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("app_id_check", str(SCRIPT))
 spec = importlib.util.spec_from_loader("app_id_check", loader)
 check = importlib.util.module_from_spec(spec)
 loader.exec_module(check)
+sys.dont_write_bytecode = False
 
 
 def entry(directory, name, body):
@@ -76,3 +80,7 @@ def test_the_timer_is_enabled_in_the_image():
     link = units / "timers.target.wants/lindroid-app-id-check.timer"
     assert link.is_symlink() and link.resolve() == (units / "lindroid-app-id-check.timer").resolve()
     assert "/usr/libexec/lindroid/app-id-check --notify" in (units / "lindroid-app-id-check.service").read_text()
+
+
+def test_no_bytecode_cache_ships_in_the_image():
+    assert not list((ROOT / "pmos").rglob("__pycache__/app-id-check*"))
