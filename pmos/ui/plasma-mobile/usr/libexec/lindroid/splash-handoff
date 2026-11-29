@@ -1,0 +1,34 @@
+#!/bin/sh
+# splash-handoff: end the boot splash once the compositor has drawn.
+#
+# The splash keeps running while the session starts and lets go of the
+# display just before KWin starts (lindroid-splash-release.service), leaving
+# its last frame on the panel. This waits until the framebuffer on screen
+# belongs to another program, then tells the splash daemon to exit without
+# clearing the screen. After 60 seconds it stops waiting and quits the
+# splash anyway, so a session that never asks for the display still gets it.
+dri=/sys/kernel/debug/dri
+
+# Print who allocated the framebuffer that is being scanned out.
+shown_by() {
+    for card in "$dri"/[0-9]*; do
+        fb=$(sed -n 's/^\tfb=\([1-9][0-9]*\)$/\1/p' "$card/state" 2>/dev/null | head -n 1)
+        [ -n "$fb" ] || continue
+        sed -n "/^framebuffer\[$fb\]:/,/allocated by/s/.*allocated by = //p" \
+            "$card/framebuffer" 2>/dev/null
+        return
+    done
+}
+
+tries=0
+while [ "$tries" -lt 240 ]; do
+    case "$(shown_by)" in
+        ""|plymouthd|"[fbcon]") ;;
+        *) break ;;
+    esac
+    sleep 0.25
+    tries=$((tries + 1))
+done
+# Nothing to do when the splash daemon is not running.
+plymouth --ping || exit 0
+exec plymouth quit --retain-splash

@@ -1,0 +1,10 @@
+[Unit]
+Description=Free the display for the compositor, keeping the splash picture
+# Started by the user session just before KWin (the drop-in in
+# /usr/lib/systemd/user/plasma-kwin_wayland.service.d). Only one program
+# can own the display, so the splash has to let go of it at that moment.
+# Its last frame stays on the panel until KWin draws.
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/plymouth deactivate

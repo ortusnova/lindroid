@@ -1,0 +1,10 @@
+[Unit]
+Description=End the boot splash once the compositor has drawn
+After=plymouth-start.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/lindroid/splash-handoff
+
+[Install]
+WantedBy=multi-user.target

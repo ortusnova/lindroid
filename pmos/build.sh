@@ -175,8 +175,9 @@ phase_build() {
 }
 
 phase_assemble() {
-    local device="${1:?usage: assemble DEVICE}" pmos_device user bytes
+    local device="${1:?usage: assemble DEVICE}" pmos_device ui user bytes
     pmos_device="$(profile "$device" linux.pmos_device)"
+    ui="$(profile "$device" linux.pmos_ui)"
     user="$(profile "$device" linux.pmos_user)"
     bytes="$(profile "$device" linux.rootfs_bytes)"
     [ -s "$ROOT/out/$device.root-uuid" ] || uuidgen > "$ROOT/out/$device.root-uuid"
@@ -210,8 +211,12 @@ phase_assemble() {
         sudo cp /work/pmb/cache_apk_aarch64/APKINDEX.*.tar.gz \$S/var/cache/apk/ 2>/dev/null || true
         sudo sed -i '/\/mnt\/pmbootstrap\/packages/d' \$S/etc/apk/repositories
         # lindroid's own files: pmos/overlay for every phone (the OS switch
-        # and its launcher), then pmos/overlays/<codename> for this one.
+        # and its launcher), pmos/ui/<ui> for this phone's user interface,
+        # then pmos/overlays/<codename> for this phone.
         sudo rsync -a --chown=root:root /port/overlay/ \$S/
+        if [ -d /port/ui/$ui ]; then
+            sudo rsync -a --chown=root:root /port/ui/$ui/ \$S/
+        fi
         if [ -d /port/overlays/$device ]; then
             sudo rsync -a --chown=root:root /port/overlays/$device/ \$S/
         fi

@@ -1,0 +1,9 @@
+// lindroid: the session may start lindroid-splash-release.service, which
+// only tells the boot splash to let go of the display.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "lindroid-splash-release.service" &&
+        action.lookup("verb") == "start") {
+        return polkit.Result.YES;
+    }
+});
