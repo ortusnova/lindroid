@@ -1,0 +1,8 @@
+[Unit]
+Description=Check that open windows match their launcher entries
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lindroid/app-id-check --notify
+# 1 means a mismatch was found and reported, not that the check broke.
+SuccessExitStatus=1

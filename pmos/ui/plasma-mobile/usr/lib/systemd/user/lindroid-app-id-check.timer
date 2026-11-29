@@ -1,0 +1,9 @@
+[Unit]
+Description=Check open windows against launcher entries every few minutes
+
+[Timer]
+OnStartupSec=2min
+OnUnitActiveSec=3min
+
+[Install]
+WantedBy=timers.target

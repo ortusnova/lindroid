@@ -137,6 +137,11 @@ Local changes:
 - `APKBUILD`: the patch, and `pkgver` carries the `9999` prefix pmaports uses
   for forks of Alpine packages, so the build wins over Alpine's.
 
+Other applications can have the same fault. `/usr/libexec/lindroid/app-id-check`
+(`pmos/ui/plasma-mobile`) reports any open window whose app ID names no
+desktop entry; a user timer runs it every few minutes and notifies once per
+offender, and `app-id-check --all` opens every launcher application in turn.
+
 ## firmware-oneplus-guacamole
 
 guacamole_nura `firmware-oneplus-guacamole`, release r6.
