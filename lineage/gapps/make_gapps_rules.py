@@ -5,10 +5,15 @@ MindTheGapps ships a flashable zip whose payload is laid out as
 ``system/product/...`` and ``system/system_ext/...``. Baking it in means
 installing those files into the matching partitions at build time.
 
-APKs cannot go through PRODUCT_COPY_FILES -- the build refuses prebuilt APKs
-there and asks for a module -- so each one becomes an ``android_app_import``
-and is listed in PRODUCT_PACKAGES. Everything else (permissions XML, sysconfig,
-shared libraries, the framework jar, the APEX) is copied.
+The build refuses to copy two kinds of file into place, so each becomes a
+module instead:
+
+* ``.apk``  -> ``android_app_import`` (the copy check only allows APKs under
+  system_other; ``privileged`` and the partition property follow from the path)
+* ``.so``   -> ``cc_prebuilt_library_shared`` (ELF check rejects raw copies)
+
+Everything else (permissions XML, sysconfig, default-permissions, the dialer
+support jar, the APEX) is copied.
 
     make_gapps_rules.py <payload-dir> <out-dir>
 
@@ -55,11 +60,31 @@ def apk_module(name: str, apk: str, partition: str, relative: Path) -> str:
     if "priv-app" in parts:
         lines.append("    privileged: true,")
     if "overlay" in parts:
-        # android_app_import has no overlay property; relative_install_path is
-        # the only way to place the apk under <partition>/overlay.
-        lines.append('    relative_install_path: "overlay",')
+        # android_app_import has no overlay property. relative_install_path is
+        # appended after "app", so ".." is what reaches <partition>/overlay,
+        # where the overlay manager looks.
+        lines.append('    relative_install_path: "../overlay",')
     lines.append("}")
     return "\n".join(lines)
+
+
+def shared_lib_module(name: str, src: str, partition: str) -> str:
+    """One cc_prebuilt_library_shared block for a prebuilt .so."""
+    return "\n".join([
+        "cc_prebuilt_library_shared {",
+        f'    name: "{name}",',
+        "    arch: {",
+        "        arm64: {",
+        f'            srcs: ["{src}"],',
+        "        },",
+        "    },",
+        f"    {partition}: true,",
+        "    strip: {",
+        "        none: true,",
+        "    },",
+        '    compile_multilib: "64",',
+        "}",
+    ])
 
 
 def main(argv: list[str]) -> int:
@@ -84,10 +109,17 @@ def main(argv: list[str]) -> int:
             if path.suffix == ".apk":
                 name = path.stem
                 if name in seen:
-                    raise SystemExit(f"duplicate APK module name: {name}")
+                    raise SystemExit(f"duplicate module name: {name}")
                 seen.add(name)
                 packages.append(name)
                 modules.append(apk_module(name, f"payload/{prefix}/{relative}", partition, relative))
+            elif path.suffix == ".so":
+                name = path.stem
+                if name in seen:
+                    raise SystemExit(f"duplicate module name: {name}")
+                seen.add(name)
+                packages.append(name)
+                modules.append(shared_lib_module(name, f"payload/{prefix}/{relative}", partition))
             else:
                 copies.append(f"    {source}:{destination}/{relative}")
 
@@ -104,7 +136,7 @@ def main(argv: list[str]) -> int:
     (out_dir / "gapps.mk").write_text("\n".join(mk) + "\n")
     (out_dir / "Android.bp").write_text(BP_HEADER + "\n" + "\n\n".join(modules) + "\n")
 
-    print(f"gapps: {len(packages)} apk modules, {len(copies)} copied files -> {out_dir}")
+    print(f"gapps: {len(packages)} modules, {len(copies)} copied files -> {out_dir}")
     return 0
 
 
