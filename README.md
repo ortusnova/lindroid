@@ -19,10 +19,39 @@ build the 6T.
   keys live here, outside this repo.
 - **p1**: phones plug in here. Flashing and device commands run here.
 
+## Building
+
+LineageOS is built by `lineage/build.sh` on taichi, inside a podman container.
+`lindroid` does not build; it fetches finished builds and flashes them.
+
+```sh
+./lineage/build.sh image                        # once: the toolchain container
+./lineage/build.sh build guacamole --developer  # what guacamole currently runs
+./lineage/build.sh build hotdog --developer
+```
+
+`--developer` is what you want for any phone that runs `lindroid identity
+backup`: it selects `userdebug` and exports `WITH_ADB_INSECURE=true` and
+`LINDROID_DEVELOPER_MODE=true`, which together give `ro.debuggable=1` and the
+`developer-mode-seed` service that writes `/data/adbroot/enabled`. Without it,
+`userdebug` alone still ships `ro.debuggable=0` (LineageOS sets
+`PRODUCT_NOT_DEBUGGABLE_IN_USERDEBUG` in `vendor/lineage/config/common.mk`) and
+`adb root` is refused.
+
+**Never run `mka`/`brunch`/`breakfast` by hand on the tree.** A hand-run build
+skips the container, the two environment variables and the `vendor/extra`
+overlay sync, and silently produces an image with no rooted debugging. It also
+resolves tools against the host instead of the container, so it fails on
+whatever the host happens to lack.
+
+Each phase (`sync`, `lock`, `checkout`, `repair`, `keys`, `build`) is
+described at the top of `lineage/build.sh`.
+
 ## Usage
 
 ```sh
 uv sync
+uv run lindroid build fetch hotdog    # copy a finished build from taichi
 uv run lindroid devices   # supported phones
 uv run lindroid status    # phones attached over adb/fastboot
 uv run lindroid gpt verify          # dual-boot partition table (read-only)
