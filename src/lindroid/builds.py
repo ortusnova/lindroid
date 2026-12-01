@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import struct
 import subprocess
 from pathlib import Path
 
@@ -131,6 +133,34 @@ def verify(build: Path) -> None:
                             capture_output=True, text=True)
     if result.returncode != 0:
         raise BuildError(f"{build} fails its checksums: {result.stdout.strip()}")
+
+
+BOOT_MAGIC = b"ANDROID!"
+
+
+def boot_kernel_version(image: Path) -> str | None:
+    """The kernel release string inside an Android boot image, if it has one.
+
+    A boot header v0-v2 carries the kernel directly. v3 and later keep it in a
+    separate image, so there is nothing to read here and None is returned.
+    Reading this is how a flash plan proves which kernel it is about to write,
+    instead of trusting the directory name.
+    """
+    if not image.is_file():
+        return None
+    with image.open("rb") as handle:
+        header = handle.read(4096)
+        if header[:8] != BOOT_MAGIC:
+            return None
+        kernel_size = struct.unpack("<I", header[8:12])[0]
+        page_size = struct.unpack("<I", header[36:40])[0]
+        header_version = struct.unpack("<I", header[40:44])[0]
+        if header_version >= 3 or not page_size or not kernel_size:
+            return None
+        handle.seek(page_size)
+        kernel = handle.read(kernel_size)
+    match = re.search(rb"Linux version (\d[^\x00 (]*)", kernel)
+    return match.group(1).decode() if match else None
 
 
 def latest(codename: str) -> Path:

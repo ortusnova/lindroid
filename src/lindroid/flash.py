@@ -20,6 +20,7 @@ class Plan:
     slot: str
     writes: tuple[tuple[str, Path], ...]  # (partition, image)
     build: dict
+    kernel_version: str | None = None  # release string inside boot.img
 
 
 def plan(device: Device, serial: str, build_dir: Path) -> Plan:
@@ -40,7 +41,8 @@ def plan(device: Device, serial: str, build_dir: Path) -> Plan:
         partition = name if name in unslotted else f"{name}_{slot}"
         guard.check_slot_write(device, partition, slot)
         writes.append((partition, image))
-    return Plan(serial, slot, tuple(writes), props)
+    return Plan(serial, slot, tuple(writes), props,
+                builds.boot_kernel_version(build_dir / "boot.img"))
 
 
 @dataclass(frozen=True)

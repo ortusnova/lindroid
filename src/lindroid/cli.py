@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import json
@@ -241,6 +241,13 @@ def cmd_flash_lineage(args: argparse.Namespace) -> int:
     reference = flash.gate(profile, phone)
     print(f"phone {phone.serial} ({profile.codename}), identity OK against {reference.path.name}")
     print(f"build {build_dir.name}")
+    props = p.build
+    built = datetime.fromtimestamp(int(props["ro.build.date.utc"]), timezone.utc)
+    print(f"  lineage   {props['ro.lineage.version']}  {props['ro.build.type']}"
+          f"  security patch {props['ro.build.version.security_patch']}")
+    print(f"  built     {built:%Y-%m-%d %H:%M:%SZ}")
+    print(f"  kernel    {p.kernel_version or 'not in boot.img (header v3+)'}")
+    print("  checksums verified against SHA256SUMS")
     for partition, image in p.writes:
         print(f"  {partition:<10} <- {image.name} ({image.stat().st_size // 2**20} MiB)")
     print(f"written from recovery and read back; then set_active {p.slot} via fastbootd, boot")
