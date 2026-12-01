@@ -29,3 +29,10 @@ PRODUCT_SOONG_NAMESPACES += vendor/extra/developer-mode
 PRODUCT_PACKAGES += developer-mode
 PRODUCT_SYSTEM_DEFAULT_PROPERTIES += persist.sys.usb.config=adb
 endif
+
+# MindTheGapps, baked in rather than flashed afterwards: a flashed package
+# lives inside system/product, which every `lindroid flash` rewrites from
+# super.img. build.sh unpacks the pinned zip into vendor/gapps and generates
+# this file, so the payload is part of the image for both guacamole and
+# hotdog. Absent for a tree that has not run the GApps step.
+-include vendor/gapps/gapps.mk

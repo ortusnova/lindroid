@@ -22,6 +22,9 @@
 #   BUILD_JOBS     build parallelism     (default nproc)
 #   MIN_FREE_GB    disk guard            (default 150 for sync, 250 for build)
 #   CCACHE_GB      ccache cap            (default 50)
+#   LINDROID_GAPPS_ZIP / LINDROID_GAPPS_SHA256
+#                  MindTheGapps package baked into both products (default: the
+#                  pinned 17.0.0-arm64 build on the build host)
 #   BUILD_TARGETS  what `build` makes    (default target-files-package; set
 #                  module names to compile just those, e.g. while porting)
 #
@@ -36,6 +39,10 @@ WORK="${LINDROID_WORK:-/mnt/nvme/lindroid/$BRANCH}"
 SYNC_JOBS="${SYNC_JOBS:-8}"
 BUILD_JOBS="${BUILD_JOBS:-$(nproc)}"
 CCACHE_GB="${CCACHE_GB:-50}"
+# MindTheGapps is baked into both products. The zip is ~520 MB and stays on
+# the build host, never in git; the digest below is what makes it reproducible.
+GAPPS_ZIP="${LINDROID_GAPPS_ZIP:-/mnt/nvme/lindroid/gapps/MindTheGapps.zip}"
+GAPPS_SHA256="${LINDROID_GAPPS_SHA256:-3e4cbb79d9b5caf74ebbbfaacf2097a59c48ad9432eaeff4c879842fda3bbd75}"
 IMAGE_TAG="localhost/lindroid-lineage:$(sha256sum "$HERE/Containerfile" | cut -c1-12)"
 MANIFEST_URL="https://github.com/LineageOS/android.git"
 REPO_REV="v2.74.1"
@@ -272,6 +279,27 @@ install_overlay() {
     rsync -a --delete "$HERE/vendor-extra/" "$WORK/vendor/extra/"
 }
 
+# MindTheGapps, baked into the product rather than flashed afterwards. A
+# flashed package lives inside system/product, which every `lindroid flash`
+# rewrites wholesale from super.img, so it would be lost on the next flash.
+# Unpacking it into vendor/gapps and copying from there makes it part of the
+# image. Verified against a pinned digest so the build is reproducible.
+install_gapps() {
+    [ -f "$GAPPS_ZIP" ] || die "no GApps zip at $GAPPS_ZIP (set LINDROID_GAPPS_ZIP)"
+    echo "$GAPPS_SHA256  $GAPPS_ZIP" | sha256sum -c --quiet - \
+        || die "$GAPPS_ZIP does not match the pinned digest"
+    local out="$WORK/vendor/gapps"
+    rm -rf "$out/payload"
+    mkdir -p "$out/payload"
+    # Only the partition payload; the installer script, toybox and addon.d
+    # hooks belong to the flashable package, not to a baked-in image.
+    unzip -q "$GAPPS_ZIP" -d "$out/payload" 'system/*' -x 'system/addon.d/*' \
+        || die "could not unpack $GAPPS_ZIP"
+    python3 "$HERE/gapps/make_gapps_mk.py" "$out/payload" "$out/gapps.mk" \
+        || die "could not generate the GApps copy rules"
+    echo ">>> GApps payload $(du -sh "$out/payload" | cut -f1) from $(basename "$GAPPS_ZIP")"
+}
+
 # Patches to upstream projects live in lineage/patches/<project path>/, applied
 # in name order. A patched project is reset to its locked commit first, so an
 # edited or removed patch never lingers and a patch that no longer applies
@@ -325,6 +353,7 @@ phase_build() {
     python3 "$HERE/lock.py" verify "$WORK" "$LOCK_DIR/manifest.xml"
     install_keys
     install_overlay
+    install_gapps
     install_patches
     # One flag drives the variant and the extras so they cannot disagree.
     # Stock: user, ro.debuggable=0, adb authorised and unrooted.
