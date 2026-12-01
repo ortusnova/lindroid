@@ -22,6 +22,25 @@ distro = "postmarketos"
 pmos_device = "oneplus-hotdog"
 slot = "b"
 rootfs_partition = "linuxroot"
+# 50/50 split of the space after userdata, aligned to 4096 sectors (16 MiB)
+# the way restore-android.py's SPLIT_ALIGN does it. Measured on serial
+# 4c9def28 (2026-12-01): LUN 0 last_usable 61409274, userdata starts 4675190,
+# so userdata keeps sectors 4675190-33042431 and linuxroot takes
+# 33042432-61409274, 116190588928 bytes. Not carved yet: the layout is only
+# defined here so `gpt verify` can check it once the table is written.
+rootfs_bytes = 116190588928
+
+# Dual-boot layout on UFS LUN 0: stock userdata is split in place, LineageOS
+# keeps the front half and linuxroot takes the rest of the LUN.
+# data_first is this phone's stock userdata start, not guacamole's: hotdog has
+# four more partitions in front of it (123 by-name entries against 22).
+[gpt]
+lun = "sda"
+sector_size = 4096
+data_partition = "userdata"
+rootfs_partition = "linuxroot"
+data_first = 4675190
+data_share = 0.5
 
 # Copied from guacamole (same sm8150 family). Unverified on hotdog: the first
 # `lindroid identity backup` fails loudly on any name the phone lacks, so fix
