@@ -76,3 +76,61 @@ def test_debug_mode_is_on_by_default_and_can_be_turned_off(tool, phone_dir):
 def test_a_missing_edl_client_is_a_clear_error(tmp_path):
     with pytest.raises(edl.EdlError, match="no EDL client at"):
         edl.memorydump(["KMSG.txt"], tool=tmp_path / "not-here.py", log=lambda *_: None)
+
+
+# --- the vendored client's Sahara handshake -------------------------------
+#
+# The phone answers a fresh EDL open with a HELLO after a short delay. The
+# vendored client used to read once with a 1 ms budget, miss it, write an XML
+# NOP to a device that only speaks Sahara binary, and then fail to recognise
+# the HELLO that arrived late. A real 7T Pro in memory-dump mode reported
+# "Mode detected: error" because of exactly that.
+
+HELLO_REQ = bytes.fromhex(
+    "01000000300000000200000001000000000400000200000000000000"
+    "0000000000000000000000000000000000000000"
+)
+
+
+class FakeCdc:
+    """Feeds canned read results, one per read() call."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.writes = []
+
+    def read(self, length=None, timeout=-1):
+        return self.replies.pop(0) if self.replies else b""
+
+    def write(self, data):
+        self.writes.append(data)
+        return True
+
+
+def _sahara(cdc):
+    import logging
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "tools" / "edl"
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from edlclient.Library.sahara import sahara
+
+    return sahara(cdc, logging.CRITICAL)
+
+
+def test_handshake_waits_for_a_late_hello():
+    s = _sahara(FakeCdc([b"", b"", HELLO_REQ]))
+    resp = s.connect()
+    assert resp["mode"] == "sahara"
+    assert resp["cmd"] == 1
+    assert resp["data"].mode == 2  # SAHARA_MODE_MEMORY_DEBUG
+
+
+def test_handshake_recognises_a_hello_that_arrives_after_the_nop():
+    s = _sahara(FakeCdc([b"", HELLO_REQ]))
+    resp = s.connect()
+    assert resp["mode"] == "sahara"
+    assert resp["cmd"] == 1
+

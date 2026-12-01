@@ -19,7 +19,7 @@ from typing import Callable, Sequence
 
 from lindroid import state
 
-DEFAULT_TOOL = Path.home() / "oneplus6t" / "edl" / "edl.py"
+DEFAULT_TOOL = Path(__file__).resolve().parents[2] / "tools" / "edl" / "edl.py"
 
 # The small regions that carry why the phone crashed. The DDR regions in
 # the same memory table are 2 GiB each and are not pulled by default.

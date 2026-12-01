@@ -9,7 +9,7 @@ dependencies = []
 lindroid = "lindroid.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "colorama>=0.4.6"]
 
 [build-system]
 requires = ["hatchling"]

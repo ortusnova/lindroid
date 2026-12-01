@@ -27,13 +27,17 @@ source = { editable = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "colorama" },
     { name = "pytest" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]
+dev = [
+    { name = "colorama", specifier = ">=0.4.6" },
+    { name = "pytest", specifier = ">=8" },
+]
 
 [[package]]
 name = "packaging"
