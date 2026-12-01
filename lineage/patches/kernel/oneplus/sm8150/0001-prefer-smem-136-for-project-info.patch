@@ -1,0 +1,50 @@
+--- a/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
++++ b/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
+@@ -13,6 +13,7 @@
+ #include <linux/io.h>
+ #include <linux/of.h>
+ #include <linux/syscalls.h>
++#include <linux/project_info.h>
+ 
+ #include <soc/oplus/system/oplus_project.h>
+ 
+@@ -41,6 +42,8 @@
+ #define PROJECT_TEST            (0x1F)
+ 
+ static ProjectInfoOCDT *g_project = NULL;
++static struct project_info *g_project_info = NULL;
++static unsigned int g_project_no = 0;
+ 
+ static struct pcb_match pcb_str[] = {
+     {.version=PRE_EVB1, .str="PRE_EVB1"},
+@@ -99,6 +102,21 @@
+     if (g_project) {
+         return;
+ 	}
++    /* Prefer SMEM_PROJECT_INFO (136). The touchpanel driver only needs the
++     * project number, and some bootloaders provide it there rather than in
++     * the old SMEM_PROJECT (135) entry. Keep 135 as the fallback. */
++    smem_addr = qcom_smem_get(QCOM_SMEM_HOST_ANY,
++        SMEM_PROJECT_INFO,
++        &smem_size);
++    if (!IS_ERR_OR_NULL(smem_addr)) {
++        g_project_info = (struct project_info *)smem_addr;
++        if (!kstrtouint(g_project_info->project_name, 10, &g_project_no)) {
++            pr_err("KE Project from SMEM_PROJECT_INFO:%d\n", g_project_no);
++        } else {
++            g_project_info = NULL;
++            g_project_no = 0;
++        }
++    }
+     /*get project info from smem*/
+     else {
+         smem_addr = qcom_smem_get(QCOM_SMEM_HOST_ANY,
+@@ -188,6 +206,8 @@
+ {
+     init_project_version();
+ 
++    if (g_project_no)
++        return g_project_no;
+     return g_project? g_project->nDataBCDT.ProjectNo : 0;
+ }
+ EXPORT_SYMBOL(get_project);
