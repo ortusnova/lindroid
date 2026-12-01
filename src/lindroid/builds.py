@@ -53,6 +53,18 @@ def parse_props(text: str) -> dict[str, str]:
     return props
 
 
+def image_source(device: Device, image: str, target_files: str) -> str:
+    """Remote path of one fetched image.
+
+    super.img is assembled in PRODUCT_OUT and target-files carries only
+    super_empty.img (build/make's IMAGES_TO_BUILD has no `super` entry).
+    """
+    if image == "super":
+        return (f"{TREE}/{device.lineage['branch']}/out/target/product/"
+                f"{device.codename}/super.img")
+    return f"{target_files}/IMAGES/{image}.img"
+
+
 def fetch(device: Device, host: str = DEFAULT_MIRROR) -> Path:
     tf = target_files_dir(device, device.lineage["branch"])
     images = device.lineage["images"]
@@ -66,10 +78,14 @@ def fetch(device: Device, host: str = DEFAULT_MIRROR) -> Path:
         raise BuildError(f"build.prop lacks {missing}")
     name = f"{props['ro.lineage.version']}-{props['ro.build.type']}-{props['ro.build.date.utc']}"
     dest = builds_dir(device.codename) / name
-    sums = _ssh(host, f"cd {tf}/IMAGES && sha256sum " + " ".join(f"{i}.img" for i in images))
+    remote_images = [image_source(device, i, tf) for i in images]
+    sums = "".join(
+        _ssh(host, f"cd {path.rsplit('/', 1)[0]} && sha256sum {path.rsplit('/', 1)[1]}")
+        for path in remote_images
+    )
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "SHA256SUMS").write_text(sums)
-    sources = [f"{host}:{tf}/IMAGES/{i}.img" for i in images]
+    sources = [f"{host}:{path}" for path in remote_images]
     subprocess.run(["rsync", "-a", "--progress", *sources, f"{dest}/"], check=True)
     verify(dest)
     (dest / "build.json").write_text(json.dumps(props, indent=2) + "\n")

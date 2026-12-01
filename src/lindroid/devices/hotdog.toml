@@ -10,11 +10,11 @@ slot = "a"
 # Development phone: userdebug, so `adb root` works and `identity backup` can
 # read the protected partitions (lineage/build.sh build hotdog --developer).
 developer = true
-# The five images guacamole flashes, all present in the first hotdog build
-# (2026-12-01, userdebug). That build also emits odm, product, system_ext,
-# vendor_dlkm and recovery, which guacamole's does not: hotdog's super
-# partitions differ, so this list has not been proven against a flash yet.
-images = ["boot", "dtbo", "vbmeta", "system", "vendor"]
+# Dynamic partitions: system/vendor/product/odm/system_ext live inside the
+# assembled super.img, not in the by-name tree. boot/dtbo/vbmeta are still
+# ordinary slot partitions. The 0001-build-super-image patch makes the build
+# produce super.img; `builds.fetch` copies it from PRODUCT_OUT.
+images = ["boot", "dtbo", "vbmeta", "super"]
 
 [linux]
 distro = "postmarketos"

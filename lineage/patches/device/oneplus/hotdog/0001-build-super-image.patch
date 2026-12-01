@@ -1,25 +1,24 @@
 From: lindroid builder <builder@localhost>
 Subject: [PATCH] hotdog: build super.img in a default build
 
-Upstream dropped PRODUCT_BUILD_SUPER_PARTITION in 7ef4c9a ("hotdog: Drop
-PRODUCT_BUILD_SUPER_PARTITION") because a default `m` build did not need
-it: `m dist` still produced it. lindroid flashes from recovery, where the
-by-name tree has `super` and no `system_a`, `vendor_a` or any other
-logical partition, so a default build has to emit super.img.
+A dynamic-partition device has `/dev/block/by-name/super`, not `system_a`
+or `vendor_a`. Those logical partitions are only images inside super. The
+toolchain therefore needs the assembled super.img, not just the loose
+system.img, vendor.img and product.img that target-files carries.
 
-Without this the build produces system.img and the rest as loose logical
-images and `lindroid flash lineage` fails on the first one with
-`/dev/block/by-name/system_a: No such file or directory`.
+BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT makes it a droidcore dependency. Its
+output is `out/target/product/hotdog/super.img`; target-files still carries
+super_empty, so `lindroid build fetch` reads that path directly.
 
-diff --git a/device.mk b/device.mk
-index 8ccf3ea..d1b9e92 100644
---- a/device.mk
-+++ b/device.mk
-@@ -40,6 +40,7 @@ PRODUCT_PACKAGES += \
-
- # Partitions
- PRODUCT_USE_DYNAMIC_PARTITIONS := true
-+PRODUCT_BUILD_SUPER_PARTITION := true
-
- # Shipping API
- PRODUCT_SHIPPING_API_LEVEL := 29
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index b660d97..24fe3eb 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -28,6 +28,7 @@ BOARD_DTBOIMG_PARTITION_SIZE := 25165824
+ BOARD_RECOVERYIMAGE_PARTITION_SIZE := 100663296
+ BOARD_USERDATAIMAGE_PARTITION_SIZE := 115601780736
+ BOARD_SUPER_PARTITION_SIZE := 15032385536
++BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT := true
+ BOARD_SUPER_PARTITION_GROUPS := oneplus_dynamic_partitions
+ BOARD_ONEPLUS_DYNAMIC_PARTITIONS_PARTITION_LIST := odm product system system_ext vendor vendor_dlkm
+ BOARD_ONEPLUS_DYNAMIC_PARTITIONS_SIZE := 7511998464
