@@ -1,0 +1,18 @@
+diff --git a/drivers/input/touchscreen/touch.c b/drivers/input/touchscreen/touch.c
+index 2352851d3c90..15b4c33e68d7 100644
+--- a/drivers/input/touchscreen/touch.c
++++ b/drivers/input/touchscreen/touch.c
+@@ -69,6 +69,13 @@ bool __init tp_judge_ic_match(char *tp_ic_name) {
+     int i = 0;
+     prj_id = get_project();
+     pr_err("[TP] boot_command_line = %s \n", saved_command_line);
++    pr_err("[TP] judge: prj_id=%d num=%d vals=%u,%u,%u cmd0=%s\n",
++           prj_id, panel_data->project_num,
++           panel_data->platform_support_project[0],
++           panel_data->platform_support_project[1],
++           panel_data->platform_support_project[2],
++           panel_data->platform_support_commandline[0] ?
++           panel_data->platform_support_commandline[0] : "(null)");
+     for(i = 0; i<panel_data->project_num; i++){
+         if(prj_id == panel_data->platform_support_project[i]){
+             g_tp_prj_id = panel_data->platform_support_project_dir[i];
