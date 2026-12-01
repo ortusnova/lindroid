@@ -1,0 +1,19 @@
+diff --git a/arch/arm64/boot/dts/Makefile b/arch/arm64/boot/dts/Makefile
+index abf5cb710967..4a65e29664db 100644
+--- a/arch/arm64/boot/dts/Makefile
++++ b/arch/arm64/boot/dts/Makefile
+@@ -26,10 +26,13 @@
+ #dts-dirs += lg
+ #dts-dirs += zte
+ #else
++# The bootloader picks a dtbo entry by index and, on this device, resolves to
++# index 0 (the vendor dtbo also has the 19801 EVT/PVT/DVT overlay there). Keep
++# 19801 first so the 7T Pro gets its own device tree instead of 18821s.
++dts-dirs += 19801
+ dts-dirs += 18821
+ dts-dirs += 18857
+ dts-dirs += 18865
+-dts-dirs += 19801
+ dts-dirs += 19863
+ #endif
+ 
