@@ -93,6 +93,14 @@ def memorydump(
     to dump memory, never to write flash. Output is streamed line by line
     so a slow dump is visible as a slow dump, not as silence.
     """
+    # When stdout is a pipe (as under a shell tool), Python block-buffers
+    # print(), which makes a slow dump look like a hang. Force line
+    # buffering before anything is printed.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except AttributeError:  # pragma: no cover - very old Python
+        pass
+
     tool = (tool or default_tool()).expanduser()
     if not tool.is_file():
         raise EdlError(f"no EDL client at {tool}; pass --tool or set LINDROID_EDL_TOOL")
