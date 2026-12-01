@@ -1,5 +1,5 @@
 diff --git a/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c b/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
-index 81ef49caffe6..c628ea4b6155 100644
+index 81ef49caffe6..a8647f10ff60 100644
 --- a/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
 +++ b/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
 @@ -12,6 +12,8 @@
@@ -60,3 +60,12 @@ index 81ef49caffe6..c628ea4b6155 100644
          smem_addr = qcom_smem_get(QCOM_SMEM_HOST_ANY,
          SMEM_PROJECT,
          &smem_size);
+@@ -188,6 +217,8 @@ unsigned int get_project(void)
+ {
+     init_project_version();
+ 
++    if (g_project_no)
++        return g_project_no;
+     return g_project? g_project->nDataBCDT.ProjectNo : 0;
+ }
+ EXPORT_SYMBOL(get_project);
