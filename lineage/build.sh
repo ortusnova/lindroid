@@ -295,8 +295,8 @@ install_gapps() {
     # hooks belong to the flashable package, not to a baked-in image.
     unzip -q "$GAPPS_ZIP" -d "$out/payload" 'system/*' -x 'system/addon.d/*' \
         || die "could not unpack $GAPPS_ZIP"
-    python3 "$HERE/gapps/make_gapps_mk.py" "$out/payload" "$out/gapps.mk" \
-        || die "could not generate the GApps copy rules"
+    python3 "$HERE/gapps/make_gapps_rules.py" "$out/payload" "$out" \
+        || die "could not generate the GApps build rules"
     echo ">>> GApps payload $(du -sh "$out/payload" | cut -f1) from $(basename "$GAPPS_ZIP")"
 }
 
