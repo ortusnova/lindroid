@@ -1,41 +1,17 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index b660d97..70a6c26 100644
+index b660d97..a56e517 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
-@@ -25,6 +25,9 @@ TARGET_SCREEN_DENSITY := 560
+@@ -25,6 +25,12 @@ TARGET_SCREEN_DENSITY := 560
  -include vendor/lineage/config/BoardConfigReservedSize.mk
  BOARD_BOOTIMAGE_PARTITION_SIZE := 100663296
  BOARD_DTBOIMG_PARTITION_SIZE := 25165824
-+# The bootloader resolves the dtbo index to 0 and the vendor image for this
-+# phone has the 19801 overlay there, so assemble the dtbo in that order.
-+BOARD_DTBO_CFG := device/oneplus/hotdog/dtbo.cfg
++# The bootloader resolves the dtbo index to 0, and the vendor dtbo image for
++# this phone has the 19801 overlay at index 0. kernel.mk otherwise assembles
++# the image with `find ... | sort`, which puts 18821 (OnePlus 7 Pro) first, so
++# the 7T Pro would boot the 7 Pro device tree and its touch driver would
++# refuse to bind.
++KERNEL_MAKE_FLAGS += DTBO_FIRST=19801
  BOARD_RECOVERYIMAGE_PARTITION_SIZE := 100663296
  BOARD_USERDATAIMAGE_PARTITION_SIZE := 115601780736
  BOARD_SUPER_PARTITION_SIZE := 15032385536
-diff --git a/dtbo.cfg b/dtbo.cfg
-new file mode 100644
-index 0000000..8bfacd3
---- /dev/null
-+++ b/dtbo.cfg
-@@ -0,0 +1,21 @@
-+# mkdtboimg cfg_create file for the OnePlus 7T Pro (hotdog).
-+#
-+# The bootloader resolves the dtbo index to 0, and the vendor dtbo image for
-+# this phone has the 19801 EVT/PVT/DVT overlay at index 0. Without this file
-+# kernel.mk assembles the image with `find ... | sort`, which puts 18821 (the
-+# OnePlus 7 Pro) first, so the 7T Pro boots the 7 Pro device tree and its
-+# touch driver refuses to bind.
-+#
-+# Entries are relative to $(DTBO_OUT)/arch/arm64/boot/dts.
-+ page_size=4096
-+
-+19801/sm8150-mtp-overlay-evt-pvt-dvt.dtbo
-+19801/sm8150-mtp-overlay-t0.dtbo
-+18821/sm8150-mtp-overlay.dtbo
-+18857/sm8150-mtp-overlay.dtbo
-+18865/sm8150-mtp-overlay-evt-pvt-dvt-second.dtbo
-+18865/sm8150-mtp-overlay-evt-pvt-dvt.dtbo
-+18865/sm8150-mtp-overlay-t0.dtbo
-+19863/sm8150-mtp-overlay-evt-pvt-dvt-second.dtbo
-+19863/sm8150-mtp-overlay-evt-pvt-dvt.dtbo
-+19863/sm8150-mtp-overlay-t0.dtbo
