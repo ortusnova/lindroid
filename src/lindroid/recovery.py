@@ -71,10 +71,18 @@ class Recovery:
 
     # --- state ----------------------------------------------------------
     def require(self) -> None:
-        if self.shell("getprop ro.bootmode", timeout=15) != "recovery":
-            raise RecoveryError("phone is not in recovery")
+        # Not `ro.bootmode == recovery`: a kernel booted into RAM by
+        # `fastboot boot recovery.img` reports "fastboot" there, though it is a
+        # recovery with root adbd and the raw block devices. What matters is
+        # that the shell is root and the by-name tree is readable, and that we
+        # are not in a booted Android (mode "device"), whose filesystems are
+        # mounted and whose partitions must not be written underneath it.
         if self.shell("id -u", timeout=15) != "0":
             raise RecoveryError("recovery adb shell is not root")
+        if self.shell("getprop ro.bootmode", timeout=15) == "normal":
+            raise RecoveryError("phone is running Android, not a recovery")
+        if self.shell("ls /dev/block/by-name >/dev/null 2>&1 && echo ok", timeout=15) != "ok":
+            raise RecoveryError("phone does not expose /dev/block/by-name")
         missing = [t for t in ("dd", "sha256sum", "head", "blockdev", "blkdiscard")
                    if self.shell(f"command -v {t} >/dev/null 2>&1 && echo ok || echo missing",
                                  timeout=15) != "ok"]

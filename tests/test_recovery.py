@@ -65,6 +65,53 @@ def chunk(kind, blocks, body=b""):
     return struct.pack("<2H2I", kind, 0, blocks, 12 + len(body)) + body
 
 
+class FakeGate:
+    """Just enough of Recovery.shell to drive require()."""
+
+    def __init__(self, uid="0", bootmode="recovery", by_name=True, missing=()):
+        self.uid, self.bootmode, self.by_name = uid, bootmode, by_name
+        self.missing = set(missing)
+
+    def shell(self, command, timeout=600):
+        if command == "id -u":
+            return self.uid
+        if command == "getprop ro.bootmode":
+            return self.bootmode
+        if command.startswith("ls /dev/block/by-name"):
+            return "ok" if self.by_name else ""
+        for tool in ("dd", "sha256sum", "head", "blockdev", "blkdiscard"):
+            if f"command -v {tool}" in command:
+                return "missing" if tool in self.missing else "ok"
+        raise AssertionError(f"unexpected command: {command}")
+
+
+@pytest.mark.parametrize("bootmode", ["recovery", "fastboot", "unknown"])
+def test_require_accepts_a_ram_booted_recovery(bootmode):
+    # `fastboot boot recovery.img` leaves ro.bootmode at "fastboot"; the gate
+    # must judge root and the by-name tree, not that property.
+    recovery.Recovery.require(FakeGate(bootmode=bootmode))
+
+
+def test_require_rejects_a_booted_android():
+    with pytest.raises(recovery.RecoveryError, match="not a recovery"):
+        recovery.Recovery.require(FakeGate(bootmode="normal"))
+
+
+def test_require_rejects_a_non_root_shell():
+    with pytest.raises(recovery.RecoveryError, match="not root"):
+        recovery.Recovery.require(FakeGate(uid="2000"))
+
+
+def test_require_rejects_a_phone_without_by_name():
+    with pytest.raises(recovery.RecoveryError, match="by-name"):
+        recovery.Recovery.require(FakeGate(by_name=False))
+
+
+def test_require_reports_missing_tools():
+    with pytest.raises(recovery.RecoveryError, match="lacks blkdiscard"):
+        recovery.Recovery.require(FakeGate(missing={"blkdiscard"}))
+
+
 def make_image(tmp_path):
     a = bytes(range(256)) * (2 * B // 256)
     b = b"\x11" * B
