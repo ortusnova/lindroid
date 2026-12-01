@@ -50,7 +50,10 @@ def apk_module(name: str, apk: str, partition: str, relative: Path) -> str:
         "android_app_import {",
         f'    name: "{name}",',
         f'    apk: "{apk}",',
-        "    presigned: true,",
+        # preprocessed implies presigned, and presigned apks with
+        # targetSdkVersion >= 30 must set it or the build's dex step would
+        # break their v2 signature.
+        "    preprocessed: true,",
         "    dex_preopt: {",
         "        enabled: false,",
         "    },",
