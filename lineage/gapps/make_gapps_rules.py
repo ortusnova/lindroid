@@ -95,6 +95,7 @@ def main(argv: list[str]) -> int:
     packages: list[str] = []
     copies: list[str] = []
     modules: list[str] = []
+    skipped: list[str] = []
     seen: set[str] = set()
 
     for prefix, destination, partition in MAPPING:
@@ -106,6 +107,14 @@ def main(argv: list[str]) -> int:
                 continue
             relative = path.relative_to(root)
             source = f"vendor/gapps/payload/{prefix}/{relative}"
+            if path.suffix == ".apk" and "overlay" in relative.parts:
+                # A prebuilt APK can only be an android_app_import, which has
+                # no overlay property and whose relative_install_path cannot
+                # leave app/; runtime_resource_overlay builds from source
+                # resources only. There is no way to install a prebuilt RRO
+                # here, so leave it out rather than drop it in the wrong place.
+                skipped.append(str(relative))
+                continue
             if path.suffix == ".apk":
                 name = path.stem
                 if name in seen:
@@ -136,6 +145,10 @@ def main(argv: list[str]) -> int:
     (out_dir / "gapps.mk").write_text("\n".join(mk) + "\n")
     (out_dir / "Android.bp").write_text(BP_HEADER + "\n" + "\n\n".join(modules) + "\n")
 
+    if skipped:
+        print(f"gapps: skipped {len(skipped)} prebuilt RROs (no module type for them):")
+        for item in skipped:
+            print(f"       {item}")
     print(f"gapps: {len(packages)} modules, {len(copies)} copied files -> {out_dir}")
     return 0
 
