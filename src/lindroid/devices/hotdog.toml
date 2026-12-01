@@ -7,6 +7,14 @@ role = "planned"
 branch = "lineage-24.0"
 lunch = "lineage_hotdog"
 slot = "a"
+# Development phone: userdebug, so `adb root` works and `identity backup` can
+# read the protected partitions (lineage/build.sh build hotdog --developer).
+developer = true
+# The five images guacamole flashes, all present in the first hotdog build
+# (2026-12-01, userdebug). That build also emits odm, product, system_ext,
+# vendor_dlkm and recovery, which guacamole's does not: hotdog's super
+# partitions differ, so this list has not been proven against a flash yet.
+images = ["boot", "dtbo", "vbmeta", "system", "vendor"]
 
 [linux]
 distro = "postmarketos"
