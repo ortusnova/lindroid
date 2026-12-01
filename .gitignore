@@ -15,3 +15,7 @@ backups/
 *.zip
 *.apk
 *.apkm
+
+# Firmware tarballs extracted for pmos/aports packages live in
+# $LINDROID_PMOS/blobs on the build host, never in git.
+pmos/aports/**/*.tar.gz

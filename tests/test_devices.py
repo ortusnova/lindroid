@@ -26,3 +26,21 @@ def test_every_profile_puts_lineage_and_linux_on_different_slots():
 def test_unknown_codename_is_rejected():
     with pytest.raises(devices.UnknownDevice):
         devices.load("enchilada")
+
+
+def test_seven_pro_has_a_default_pin():
+    assert devices.load("guacamole").linux["pmos_password"] == "1234"
+
+
+def test_a_pin_never_opens_ssh():
+    """A profile may set a short PIN as the login password, so the image must
+    refuse SSH password logins."""
+    from pathlib import Path
+
+    conf = Path(__file__).resolve().parents[1] / "pmos/overlay/etc/ssh/sshd_config.d/50-lindroid.conf"
+    settings = dict(
+        line.split(None, 1) for line in conf.read_text().splitlines()
+        if line and not line.startswith("#")
+    )
+    assert settings["PasswordAuthentication"] == "no"
+    assert settings["KbdInteractiveAuthentication"] == "no"
