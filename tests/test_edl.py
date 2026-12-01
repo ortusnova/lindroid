@@ -1,0 +1,78 @@
+import pytest
+
+from lindroid import edl
+
+
+class FakePopen:
+    """A subprocess.Popen stand-in with canned, line-buffered output."""
+
+    def __init__(self, cmd, stdout=None, lines=None, **kwargs):
+        self.cmd = cmd
+        self.kwargs = kwargs
+        self.stdout = iter(lines or ["Device detected :)\n", "Done dumping memory\n"])
+
+    def wait(self):
+        return 0
+
+
+@pytest.fixture
+def tool(tmp_path):
+    path = tmp_path / "edl.py"
+    path.write_text("# fake upstream client\n")
+    return path
+
+
+@pytest.fixture
+def phone_dir(tmp_path, monkeypatch):
+    root = tmp_path / "phones"
+    monkeypatch.setattr(edl.state, "phone_dir", lambda serial: root / serial)
+    monkeypatch.setattr(edl, "_uv", lambda: "uv")
+    return root
+
+
+def test_memorydump_streams_output_and_writes_a_log(tool, phone_dir):
+    lines = []
+    out = edl.memorydump(
+        ["KMSG.txt"],
+        serial="S",
+        tool=tool,
+        log=lines.append,
+        _popen=lambda cmd, **kw: FakePopen(cmd, lines=["Device detected :)\n", "Done dumping memory\n"], **kw),
+    )
+    assert "Device detected :)" in lines
+    assert "Done dumping memory" in lines
+    assert (out / "edl.log").read_text() == "Device detected :)\nDone dumping memory\n"
+
+
+def test_each_dump_gets_its_own_directory_and_keeps_the_previous_one(tool, phone_dir):
+    first = edl.memorydump(
+        ["KMSG.txt"], serial="S", tool=tool, log=lambda *_: None, _popen=FakePopen
+    )
+    second = edl.memorydump(
+        ["KMSG.txt"], serial="S", tool=tool, log=lambda *_: None, _popen=FakePopen
+    )
+    assert first != second
+    assert first.is_dir()
+    assert second.is_dir()
+
+
+def test_debug_mode_is_on_by_default_and_can_be_turned_off(tool, phone_dir):
+    seen = {}
+
+    def fake_popen(cmd, **kwargs):
+        seen["cmd"] = cmd
+        return FakePopen(cmd, **kwargs)
+
+    edl.memorydump(["KMSG.txt"], serial="S", tool=tool, log=lambda *_: None, _popen=fake_popen)
+    assert "--debugmode" in seen["cmd"]
+
+    edl.memorydump(
+        ["KMSG.txt"], serial="S", tool=tool, debug=False,
+        log=lambda *_: None, _popen=fake_popen,
+    )
+    assert "--debugmode" not in seen["cmd"]
+
+
+def test_a_missing_edl_client_is_a_clear_error(tmp_path):
+    with pytest.raises(edl.EdlError, match="no EDL client at"):
+        edl.memorydump(["KMSG.txt"], tool=tmp_path / "not-here.py", log=lambda *_: None)

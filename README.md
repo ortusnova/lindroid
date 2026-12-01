@@ -57,6 +57,7 @@ uv run lindroid status    # phones attached over adb/fastboot
 uv run lindroid gpt verify          # dual-boot partition table (read-only)
 uv run lindroid identity backup     # first thing on any new phone
 uv run lindroid identity check      # static identity partitions unchanged?
+uv run lindroid edl memorydump      # crash regions from a phone in EDL memory-dump mode
 uv run pytest
 ```
 

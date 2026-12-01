@@ -11,7 +11,7 @@ from pathlib import Path
 import json
 import time
 
-from lindroid import adb, builds, detect, device, devices, flash, gpt, guard, identity, lineage, recovery, signing, state
+from lindroid import adb, builds, detect, device, devices, edl, flash, gpt, guard, identity, lineage, recovery, signing, state
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -313,6 +313,18 @@ def cmd_signing_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_edl_memorydump(args: argparse.Namespace) -> int:
+    partitions = args.partitions.split(",") if args.partitions else edl.CRASH_PARTITIONS
+    out = edl.memorydump(
+        partitions,
+        serial=args.serial,
+        tool=Path(args.tool) if args.tool else None,
+        debug=not args.no_debug,
+    )
+    print(f"memory dump saved in {out}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lindroid", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -364,6 +376,28 @@ def build_parser() -> argparse.ArgumentParser:
     p = sig.add_parser("fetch", help="mirror the release keys from the build host")
     p.add_argument("--host", default=identity.DEFAULT_MIRROR)
     p.set_defaults(func=cmd_signing_fetch)
+
+    edl_cmd = sub.add_parser(
+        "edl", help="low-level EDL operations"
+    ).add_subparsers(dest="edl_command", required=True)
+    p = edl_cmd.add_parser(
+        "memorydump", help="dump crash regions from a phone in EDL memory-dump mode"
+    )
+    p.add_argument("--serial", help="phone serial used to file the dump (default: unknown)")
+    p.add_argument(
+        "--partitions",
+        help=f"comma-separated memory regions (default: {','.join(edl.CRASH_PARTITIONS)})",
+    )
+    p.add_argument(
+        "--tool",
+        help="path to the upstream edl.py (default: ~/oneplus6t/edl/edl.py)",
+    )
+    p.add_argument(
+        "--no-debug",
+        action="store_true",
+        help="do not pass --debugmode to the EDL client",
+    )
+    p.set_defaults(func=cmd_edl_memorydump)
 
     bld = sub.add_parser("build", help="built LineageOS images").add_subparsers(
         dest="build_command", required=True
