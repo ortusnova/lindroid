@@ -1,0 +1,62 @@
+diff --git a/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c b/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
+index 81ef49caffe6..c628ea4b6155 100644
+--- a/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
++++ b/drivers/soc/oplus/system/oplus_project/qcom/oplus_project.c
+@@ -12,6 +12,8 @@
+ #include <linux/seq_file.h>
+ #include <linux/io.h>
+ #include <linux/of.h>
++#include <linux/init.h>
++#include <linux/string.h>
+ #include <linux/syscalls.h>
+ 
+ #include <soc/oplus/system/oplus_project.h>
+@@ -41,6 +43,27 @@
+ #define PROJECT_TEST            (0x1F)
+ 
+ static ProjectInfoOCDT *g_project = NULL;
++static bool g_project_inited = false;
++static unsigned int g_project_no = 0;
++
++/*
++ * The bootloader publishes the project number as androidboot.project_name=NNNNN
++ * on the kernel command line. Some bootloaders do not fill in the old
++ * SMEM_PROJECT (135) entry, and both the touchpanel driver and the display
++ * driver gate the touch 1.8V rail on this number.
++ */
++static unsigned int project_from_cmdline(void)
++{
++	char *p, *end;
++	unsigned int value;
++
++	p = strstr(saved_command_line, "androidboot.project_name=");
++	if (!p)
++		return 0;
++	p += strlen("androidboot.project_name=");
++	value = simple_strtoul(p, &end, 10);
++	return end != p ? value : 0;
++}
+ 
+ static struct pcb_match pcb_str[] = {
+     {.version=PRE_EVB1, .str="PRE_EVB1"},
+@@ -96,11 +119,17 @@ static void init_project_version(void)
+     char *PCB_version_name = NULL;
+     uint16_t index = 0;
+ 
+-    if (g_project) {
++    if (g_project_inited) {
+         return;
+-	}
++    }
++    g_project_inited = true;
++
++    g_project_no = project_from_cmdline();
++    if (g_project_no)
++        pr_err("KE Project from command line:%u\n", g_project_no);
++
+     /*get project info from smem*/
+-    else {
++    {
+         smem_addr = qcom_smem_get(QCOM_SMEM_HOST_ANY,
+         SMEM_PROJECT,
+         &smem_size);
