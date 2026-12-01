@@ -301,6 +301,19 @@ install_patches() {
     done
 }
 
+# The make goals `build` runs. A profile may list lineage.build_targets
+# (hotdog needs the separate `superimage` goal); without it, or for a device
+# with no profile here, the goal is target-files-package.
+build_goals() {
+    local device="$1"
+    python3 - "$HERE/../src/lindroid/devices/$device.toml" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    data = tomllib.load(f)
+print(" ".join(data.get("lineage", {}).get("build_targets", ["target-files-package"])))
+PY
+}
+
 phase_build() {
     local device="${1:?usage: build DEVICE [--developer]}" release variant devmode=""
     case "${2:-}" in
@@ -339,7 +352,7 @@ phase_build() {
         ccache -M ${CCACHE_GB}G >/dev/null &&
         source build/envsetup.sh &&
         lunch lineage_${device}-${release}-${variant} &&
-        m -j$BUILD_JOBS ${BUILD_TARGETS:-target-files-package}"
+        m -j$BUILD_JOBS ${BUILD_TARGETS:-$(build_goals "$device")}"
     echo ">>> built lineage_${device}-${release}-${variant}"
 }
 

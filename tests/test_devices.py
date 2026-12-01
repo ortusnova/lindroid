@@ -32,6 +32,14 @@ def test_seven_pro_has_a_default_pin():
     assert devices.load("guacamole").linux["pmos_password"] == "1234"
 
 
+def test_hotdog_build_assembles_super():
+    """target-files-package alone leaves super.img unmade; the profile has to
+    ask build.sh for the separate `superimage` goal."""
+    assert devices.load("hotdog").lineage["build_targets"] == [
+        "target-files-package", "superimage"
+    ]
+
+
 def test_a_pin_never_opens_ssh():
     """A profile may set a short PIN as the login password, so the image must
     refuse SSH password logins."""
