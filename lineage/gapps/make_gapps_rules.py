@@ -55,7 +55,9 @@ def apk_module(name: str, apk: str, partition: str, relative: Path) -> str:
     if "priv-app" in parts:
         lines.append("    privileged: true,")
     if "overlay" in parts:
-        lines.append("    overlay: true,")
+        # android_app_import has no overlay property; relative_install_path is
+        # the only way to place the apk under <partition>/overlay.
+        lines.append('    relative_install_path: "overlay",')
     lines.append("}")
     return "\n".join(lines)
 
