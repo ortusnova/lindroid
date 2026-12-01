@@ -56,9 +56,11 @@ def parse_props(text: str) -> dict[str, str]:
 def fetch(device: Device, host: str = DEFAULT_MIRROR) -> Path:
     tf = target_files_dir(device, device.lineage["branch"])
     images = device.lineage["images"]
-    # Properties are spread over several partitions' build.prop files (on
-    # guacamole, ro.lineage.version is in system/product/etc), so read them all.
-    props = parse_props(_ssh(host, f"find {tf}/SYSTEM {tf}/VENDOR -name build.prop -exec cat {{}} +"))
+    # Properties are spread over partition build.prop files and ramdisk
+    # prop.default files (hotdog uses PRODUCT and SYSTEM_EXT), so read them all.
+    command = (f"find {tf} -type f \\( -name build.prop "
+               "-o -name prop.default \\) -exec cat {} +")
+    props = parse_props(_ssh(host, command))
     missing = [p for p in PROPS if p not in props]
     if missing:
         raise BuildError(f"build.prop lacks {missing}")
