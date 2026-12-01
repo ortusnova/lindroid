@@ -1,0 +1,15 @@
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index b660d97..074a216 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -25,6 +25,10 @@ TARGET_SCREEN_DENSITY := 560
+ -include vendor/lineage/config/BoardConfigReservedSize.mk
+ BOARD_BOOTIMAGE_PARTITION_SIZE := 100663296
+ BOARD_DTBOIMG_PARTITION_SIZE := 25165824
++
++# The bootloader resolves the dtbo index to 0, and the vendor image for this
++# phone has the 19801 (7T Pro) overlay there. Keep ours in the same order.
++KERNEL_MAKE_FLAGS += DTBO_FIRST=19801
+ BOARD_RECOVERYIMAGE_PARTITION_SIZE := 100663296
+ BOARD_USERDATAIMAGE_PARTITION_SIZE := 115601780736
+ BOARD_SUPER_PARTITION_SIZE := 15032385536
