@@ -11,7 +11,7 @@ from pathlib import Path
 import json
 import time
 
-from lindroid import adb, builds, detect, device, devices, edl, flash, gpt, guard, identity, lineage, recovery, signing, state
+from lindroid import adb, analysis, builds, detect, device, devices, edl, flash, gpt, guard, identity, lineage, recovery, signing, state
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -325,6 +325,25 @@ def cmd_edl_memorydump(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_edl_read(args: argparse.Namespace) -> int:
+    out = edl.read_memory(
+        args.address,
+        args.length,
+        serial=args.serial,
+        tool=Path(args.tool) if args.tool else None,
+        out=Path(args.out) if args.out else None,
+        reset=args.reset,
+        debug=args.debug,
+    )
+    print(f"raw read saved in {out}")
+    return 0
+
+
+def cmd_edl_analyze(args: argparse.Namespace) -> int:
+    print(analysis.describe(Path(args.path), limit=args.limit))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lindroid", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -398,6 +417,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="do not pass --debugmode to the EDL client",
     )
     p.set_defaults(func=cmd_edl_memorydump)
+
+    p = edl_cmd.add_parser(
+        "read",
+        help="read a physical address range from a phone in memory-dump mode",
+    )
+    p.add_argument("address", type=lambda text: int(text, 0), help="e.g. 0xA9800000")
+    p.add_argument("length", type=lambda text: int(text, 0), help="e.g. 0x400000")
+    p.add_argument("--serial", help="phone serial used to file the read (default: unknown)")
+    p.add_argument("--out", help="write the bytes here instead of a fresh directory")
+    p.add_argument(
+        "--reset",
+        action="store_true",
+        help="reset the phone afterwards (reboots it and discards DDR)",
+    )
+    p.add_argument("--debug", action="store_true", help="log the USB protocol")
+    p.add_argument(
+        "--tool",
+        help="path to the upstream edl.py (default: the vendored tools/edl/edl.py)",
+    )
+    p.set_defaults(func=cmd_edl_read)
+
+    p = edl_cmd.add_parser(
+        "analyze", help="scan a crash dump for panic and boot-failure markers"
+    )
+    p.add_argument("path", help="a file, or a dump directory to scan recursively")
+    p.add_argument("--limit", type=int, default=40, help="markers per file (default: 40)")
+    p.set_defaults(func=cmd_edl_analyze)
 
     bld = sub.add_parser("build", help="built LineageOS images").add_subparsers(
         dest="build_command", required=True

@@ -78,6 +78,42 @@ def test_a_missing_edl_client_is_a_clear_error(tmp_path):
         edl.memorydump(["KMSG.txt"], tool=tmp_path / "not-here.py", log=lambda *_: None)
 
 
+def test_read_memory_writes_the_requested_range(tmp_path, monkeypatch):
+    reader = tmp_path / "tools" / "edl"
+    reader.mkdir(parents=True)
+    (reader / "edl.py").write_text("# vendored client\n")
+    (reader / "memread.py").write_text("# reader\n")
+    monkeypatch.setattr(edl, "_uv", lambda: "uv")
+    target = tmp_path / "ramoops.bin"
+
+    seen = {}
+
+    def fake_popen(cmd, **kwargs):
+        seen["cmd"] = cmd
+        target.write_bytes(b"\x00" * 16)
+        return FakePopen(cmd, lines=["wrote 16 bytes\n"], **kwargs)
+
+    out = edl.read_memory(
+        0xA9800000,
+        0x400000,
+        tool=reader / "edl.py",
+        out=target,
+        log=lambda *_: None,
+        _popen=fake_popen,
+    )
+    assert out == target
+    assert "memread.py" in " ".join(seen["cmd"])
+    assert "0xa9800000" in seen["cmd"]
+    assert "0x400000" in seen["cmd"]
+
+
+def test_read_memory_refuses_without_a_reader(tmp_path):
+    tool = tmp_path / "edl.py"
+    tool.write_text("# no memread.py beside me\n")
+    with pytest.raises(edl.EdlError, match="no memory reader"):
+        edl.read_memory(0x1000, 0x10, tool=tool, out=tmp_path / "x.bin", log=lambda *_: None)
+
+
 # --- the vendored client's Sahara handshake -------------------------------
 #
 # The phone answers a fresh EDL open with a HELLO after a short delay. The
