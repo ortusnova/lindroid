@@ -1,5 +1,5 @@
 diff --git a/build/tasks/kernel.mk b/build/tasks/kernel.mk
-index f081f791..8fd69be4 100644
+index f081f791..2be46eb9 100644
 --- a/build/tasks/kernel.mk
 +++ b/build/tasks/kernel.mk
 @@ -658,7 +658,8 @@ ifeq ($(BOARD_KERNEL_SEPARATED_DTBO),true)
@@ -8,7 +8,7 @@ index f081f791..8fd69be4 100644
  else
 -	$(MKDTBOIMG) create $@ --page_size=$(BOARD_KERNEL_PAGESIZE) $(shell find $(DTBO_OUT)/arch/$(KERNEL_ARCH)/boot/dts -type f -name "*.dtbo" | sort)
 +	$(MKDTBOIMG) create $@ --page_size=$(BOARD_KERNEL_PAGESIZE) \
-+		$(shell if [ -n "$(DTBO_FIRST)" ]; then find $(DTBO_OUT)/arch/$(KERNEL_ARCH)/boot/dts -type f -name "*.dtbo" -path "*/$(DTBO_FIRST)/*" | sort; fi; find $(DTBO_OUT)/arch/$(KERNEL_ARCH)/boot/dts -type f -name "*.dtbo" -not -path "*/$(DTBO_FIRST)/*" | sort)
++		$(shell if [ -n "$(BOARD_DTBO_FIRST)" ]; then find $(DTBO_OUT)/arch/$(KERNEL_ARCH)/boot/dts -type f -name "*.dtbo" -path "*/$(BOARD_DTBO_FIRST)/*" | sort; fi; find $(DTBO_OUT)/arch/$(KERNEL_ARCH)/boot/dts -type f -name "*.dtbo" -not -path "*/$(BOARD_DTBO_FIRST)/*" | sort)
  endif # BOARD_DTBO_CFG
  else
  	$(call make-dtbo-target,$(TARGET_KERNEL_DTBO))

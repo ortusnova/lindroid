@@ -1,8 +1,8 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index b660d97..a56e517 100644
+index b660d97..9337895 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
-@@ -25,6 +25,12 @@ TARGET_SCREEN_DENSITY := 560
+@@ -25,6 +25,13 @@ TARGET_SCREEN_DENSITY := 560
  -include vendor/lineage/config/BoardConfigReservedSize.mk
  BOARD_BOOTIMAGE_PARTITION_SIZE := 100663296
  BOARD_DTBOIMG_PARTITION_SIZE := 25165824
@@ -10,8 +10,9 @@ index b660d97..a56e517 100644
 +# this phone has the 19801 overlay at index 0. kernel.mk otherwise assembles
 +# the image with `find ... | sort`, which puts 18821 (OnePlus 7 Pro) first, so
 +# the 7T Pro would boot the 7 Pro device tree and its touch driver would
-+# refuse to bind.
-+KERNEL_MAKE_FLAGS += DTBO_FIRST=19801
++# refuse to bind. Must be a real make variable: kernel.mk expands it in the
++# top-level build, where KERNEL_MAKE_FLAGS is only an opaque string.
++BOARD_DTBO_FIRST := 19801
  BOARD_RECOVERYIMAGE_PARTITION_SIZE := 100663296
  BOARD_USERDATAIMAGE_PARTITION_SIZE := 115601780736
  BOARD_SUPER_PARTITION_SIZE := 15032385536
