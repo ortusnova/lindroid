@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Check that every window's app ID names an installed desktop entry.
+
+    app-id-check            check the windows that are open now
+    app-id-check --notify   the same, and notify once for each new offender
+    app-id-check --all      open every launcher application once and check it
+
+Plasma Mobile's launcher brings a running application forward instead of
+starting it again. It finds the running window by name: the window's app ID
+plus ".desktop" must equal the ID of the launcher's desktop entry. An
+application whose two names differ gets a second instance on every tap.
+
+The app ID is set by the running program, so it cannot be read from files.
+The check asks KWin for the open windows. lindroid-app-id-check.timer runs
+it with --notify, which covers applications as they are used; --all covers
+every installed one, and takes over the screen while it runs.
+
+Exit status: 0 all names match, 1 at least one does not, 2 KWin not reached.
+"""
+import argparse
+import json
+import os
+import pathlib
+import shlex
+import subprocess
+import sys
+import time
+
+# Windows Plasma Mobile itself leaves out of the lookup.
+IGNORED = {"", "org.kde.plasmashell"}
+SKIP_KEY = "X-Lindroid-NoSweep"
+
+
+def data_dirs(env=os.environ):
+    home = env.get("XDG_DATA_HOME") or os.path.join(env.get("HOME", ""), ".local/share")
+    system = env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return [pathlib.Path(d) for d in [home, *system.split(":")] if d]
+
+
+def desktop_entries(dirs):
+    """Desktop file IDs mapped to paths. The first directory wins."""
+    found = {}
+    for directory in dirs:
+        root = directory / "applications"
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.desktop")):
+            found.setdefault(str(path.relative_to(root)).replace("/", "-"), path)
+    return found
+
+
+def parse_entry(path):
+    """Keys of the [Desktop Entry] group."""
+    keys, inside = {}, False
+    for line in pathlib.Path(path).read_text(errors="replace").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            inside = line == "[Desktop Entry]"
+        elif inside and "=" in line and not line.startswith("#"):
+            key, _, value = line.partition("=")
+            keys[key.strip()] = value.strip()
+    return keys
+
+
+def launchable(entry, desktop="KDE"):
+    """True for an entry the launcher shows and --all may start."""
+    if entry.get("Type") != "Application" or not entry.get("Exec"):
+        return False
+    if any(entry.get(key, "").lower() == "true" for key in ("NoDisplay", "Hidden", "Terminal", SKIP_KEY)):
+        return False
+    only = [d for d in entry.get("OnlyShowIn", "").split(";") if d]
+    hidden = [d for d in entry.get("NotShowIn", "").split(";") if d]
+    return (not only or desktop in only) and desktop not in hidden
+
+
+def exec_argv(value):
+    """The Exec line as a command, without its field codes (%u, %F, ...)."""
+    argv = []
+    for word in shlex.split(value):
+        if len(word) == 2 and word[0] == "%" and word[1] != "%":
+            continue
+        argv.append(word.replace("%%", "%"))
+    return argv
+
+
+def unmatched(windows, entries):
+    """Windows whose app ID is not the ID of an installed desktop entry."""
+    return [w for w in windows if w["app_id"] not in IGNORED and w["app_id"] + ".desktop" not in entries]
+
+
+def likely_entry(window, entries):
+    """The desktop entry that runs this window's program, as a hint."""
+    for desktop_id, path in sorted(entries.items()):
+        argv = exec_argv(parse_entry(path).get("Exec", ""))
+        if argv and window["program"] and os.path.basename(argv[0]) == window["program"]:
+            return desktop_id
+    return None
+
+
+def busctl(*args):
+    out = subprocess.run(["busctl", "--user", "--json=short", "call", *args],
+                         check=True, capture_output=True, text=True).stdout
+    return json.loads(out)["data"]
+
+
+def open_windows():
+    """Every window KWin knows: uuid, app ID, program name and title."""
+    matches = busctl("org.kde.KWin", "/WindowsRunner", "org.kde.krunner1", "Match", "s", "")[0]
+    windows = {}
+    for match in matches:
+        uuid = match[0].partition("_")[2]
+        if uuid in windows:
+            continue
+        info = busctl("org.kde.KWin", "/KWin", "org.kde.KWin", "getWindowInfo", "s", uuid)[0]
+        field = lambda key: str(info.get(key, {}).get("data", ""))
+        windows[uuid] = {"uuid": uuid, "app_id": field("desktopFile"),
+                         "program": field("resourceName"), "title": field("caption")}
+    return list(windows.values())
+
+
+def describe(window, entries):
+    hint = likely_entry(window, entries)
+    text = f'app ID "{window["app_id"]}" has no desktop entry (window "{window["title"]}")'
+    return text + (f"; {hint} runs the same program" if hint else "")
+
+
+def notify(summary, body):
+    subprocess.run(["busctl", "--user", "call", "org.freedesktop.Notifications",
+                    "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+                    "susssasa{sv}i", "lindroid", "0", "dialog-warning", summary, body, "0", "0", "-1"],
+                   check=False, capture_output=True)
+
+
+def check(entries, tell):
+    bad = unmatched(open_windows(), entries)
+    state = pathlib.Path(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"))
+    seen_file = state / "lindroid" / "app-id-check.seen"
+    seen = set(seen_file.read_text().split()) if seen_file.exists() else set()
+    for window in bad:
+        print(describe(window, entries), file=sys.stderr)
+        if tell and window["app_id"] not in seen:
+            notify("Application name mismatch",
+                   f'{window["title"] or window["app_id"]}: tapping its icon will start a second copy. '
+                   "Run /usr/libexec/lindroid/app-id-check for details.")
+            seen.add(window["app_id"])
+            seen_file.parent.mkdir(parents=True, exist_ok=True)
+            seen_file.write_text("\n".join(sorted(seen)) + "\n")
+    return 1 if bad else 0
+
+
+def sweep(entries, wait):
+    """Start each launcher application, look at its windows, stop it."""
+    failed = 0
+    for number, (desktop_id, path) in enumerate(sorted(entries.items())):
+        entry = parse_entry(path)
+        if not launchable(entry):
+            continue
+        app_id = desktop_id.removesuffix(".desktop")
+        before = open_windows()
+        if any(w["app_id"] == app_id for w in before):
+            print(f"ok       {desktop_id} (already running)")
+            continue
+        known = {w["uuid"] for w in before}
+        unit = f"lindroid-app-id-check-{number}"
+        subprocess.run(["systemd-run", "--user", "--collect", "--quiet", "--unit", unit, "--",
+                        *exec_argv(entry["Exec"])], check=False)
+        new, deadline = [], time.monotonic() + wait
+        while time.monotonic() < deadline:
+            time.sleep(1)
+            new = [w for w in open_windows() if w["uuid"] not in known and w["app_id"] not in IGNORED]
+            if any(w["app_id"] == app_id for w in new):
+                break
+        subprocess.run(["systemctl", "--user", "stop", unit], check=False, capture_output=True)
+        ids = sorted({w["app_id"] for w in new})
+        if app_id in ids:
+            print(f"ok       {desktop_id}")
+        elif ids:
+            failed += 1
+            print(f"MISMATCH {desktop_id}: its window calls itself {', '.join(ids)}")
+        else:
+            print(f"no window {desktop_id} (nothing appeared in {wait} s)")
+        time.sleep(1)
+    return 1 if failed else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--notify", action="store_true", help="notify once for each new offender")
+    parser.add_argument("--all", action="store_true", help="open every launcher application once")
+    parser.add_argument("--wait", type=int, default=15, help="seconds to wait for a window (--all)")
+    args = parser.parse_args()
+    os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    entries = desktop_entries(data_dirs())
+    try:
+        return sweep(entries, args.wait) if args.all else check(entries, args.notify)
+    except (subprocess.CalledProcessError, FileNotFoundError, json.JSONDecodeError) as error:
+        print(f"app-id-check: cannot ask KWin for its windows: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

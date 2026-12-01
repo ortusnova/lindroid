@@ -1,0 +1,14 @@
+# lindroid (OnePlus 7 Pro): no automatic suspend.
+# The phone does not wake from s2idle: the kernel log ends at "Suspending
+# console(s)" and the phone resets or stays off (three times on 2026-11-29,
+# about 17 minutes after the last touch). guacamole_nura and the 7T Pro
+# project turn automatic suspend off for the same reason; this is the 7T Pro
+# device package's setting. The screen still turns off when idle.
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[Battery][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[LowBattery][SuspendAndShutdown]
+AutoSuspendAction=0

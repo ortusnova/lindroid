@@ -5,6 +5,7 @@
 # podman container (no sudo on the build host).
 #
 #   pmos/build.sh image                build the pmbootstrap container
+#   pmos/build.sh build DEVICE PKG... build pmaports packages only
 #   pmos/build.sh install DEVICE      pmbootstrap install --no-image
 #   pmos/build.sh assemble DEVICE     rootfs -> linuxroot.img + boot.img
 #
@@ -72,6 +73,9 @@ pmaports() {
     # Reset first: `checkout -B` keeps local edits, and a patch dropped from
     # pmos/pmaports-patches must not linger.
     git -C "$dir" reset -q --hard
+    # Patches add files (a kernel patch inside a package); a leftover copy
+    # would make the next `git apply` refuse to create it.
+    git -C "$dir" clean -qfd
     git -C "$dir" checkout -q -B "$branch" "$commit"
     [ "$(git -C "$dir" rev-parse HEAD)" = "$commit" ] || die "pmaports is not at $commit"
     local patch
@@ -80,6 +84,21 @@ pmaports() {
         git -C "$dir" apply "$patch" || die "$(basename "$patch") does not apply to pmaports"
         echo ">>> applied pmaports $(basename "$patch")"
     done
+    # pmos/aports mirrors pmaports' layout. Each package directory in it
+    # replaces the pmaports one whole (see pmos/aports/README.md).
+    local apkbuild rel
+    while IFS= read -r apkbuild; do
+        rel="$(dirname "${apkbuild#"$HERE"/aports/}")"
+        mkdir -p "$dir/$rel"
+        rsync -a --delete "$HERE/aports/$rel/" "$dir/$rel/"
+        echo ">>> replaced pmaports $rel"
+    done < <(find "$HERE/aports" -name APKBUILD | sort)
+    # Sources that cannot be downloaded or stored in git (proprietary
+    # firmware extracted from a LineageOS build) wait in $ROOT/blobs, in the
+    # same layout. pmos/aports/README.md says how to make them.
+    if [ -d "$ROOT/blobs" ]; then
+        rsync -a "$ROOT/blobs/" "$dir/"
+    fi
 }
 
 write_config() {
@@ -113,12 +132,20 @@ is_default_channel = False
 EOF
 }
 
-# A random login password for the device user, kept owner-only; this is a
-# development phone and the password is shown by `lindroid pmos password`.
+# Print the device user's login password. It is also the lock screen PIN and
+# the sudo password. A profile may set one (linux.pmos_password); without it
+# a random one is generated once and kept owner-only in $ROOT/secrets.
 password() {
+    local device=$1 pin
+    pin="$(profile "$device" linux.pmos_password 2>/dev/null || true)"
+    if [ -n "$pin" ]; then
+        printf '%s\n' "$pin"
+        return
+    fi
     mkdir -p "$ROOT/secrets"
     chmod 700 "$ROOT/secrets"
     [ -s "$ROOT/secrets/password" ] || (umask 077; openssl rand -base64 12 | tr -d '/+=' > "$ROOT/secrets/password")
+    cat "$ROOT/secrets/password"
 }
 
 phase_install() {
@@ -126,18 +153,31 @@ phase_install() {
     ls "$ROOT/ssh/"*.pub >/dev/null 2>&1 || die "no public keys in $ROOT/ssh"
     pmaports
     write_config "$device"
-    password
     # What `pmbootstrap init` would create: the work dir and its format
     # version, read from the pinned pmbootstrap rather than hard-coded.
     in_container "mkdir -p /work/pmb && [ -f /work/pmb/version ] ||
         python3 -c 'import sys; sys.path.insert(0, \"/opt/pmbootstrap\"); import pmb.config; print(pmb.config.work_version)' > /work/pmb/version"
-    in_container "pmbootstrap -c /work/pmbootstrap_v3.cfg -y --details-to-stdout install \
-        --no-image --password \"\$(cat /dev/stdin)\"" < "$ROOT/secrets/password"
+    password "$device" | in_container "pmbootstrap -c /work/pmbootstrap_v3.cfg -y --details-to-stdout install \
+        --no-image --password \"\$(cat /dev/stdin)\""
+}
+
+# Build packages on their own, ahead of `install` (the kernel takes the
+# longest and nothing else has to wait for it).
+phase_build() {
+    local device="${1:?usage: build DEVICE PACKAGE...}"
+    shift
+    [ $# -gt 0 ] || die "usage: build DEVICE PACKAGE..."
+    pmaports
+    write_config "$device"
+    in_container "mkdir -p /work/pmb && [ -f /work/pmb/version ] ||
+        python3 -c 'import sys; sys.path.insert(0, \"/opt/pmbootstrap\"); import pmb.config; print(pmb.config.work_version)' > /work/pmb/version"
+    in_container "pmbootstrap -c /work/pmbootstrap_v3.cfg -y --details-to-stdout build --arch aarch64 $*"
 }
 
 phase_assemble() {
-    local device="${1:?usage: assemble DEVICE}" pmos_device user bytes
+    local device="${1:?usage: assemble DEVICE}" pmos_device ui user bytes
     pmos_device="$(profile "$device" linux.pmos_device)"
+    ui="$(profile "$device" linux.pmos_ui)"
     user="$(profile "$device" linux.pmos_user)"
     bytes="$(profile "$device" linux.rootfs_bytes)"
     [ -s "$ROOT/out/$device.root-uuid" ] || uuidgen > "$ROOT/out/$device.root-uuid"
@@ -171,8 +211,12 @@ phase_assemble() {
         sudo cp /work/pmb/cache_apk_aarch64/APKINDEX.*.tar.gz \$S/var/cache/apk/ 2>/dev/null || true
         sudo sed -i '/\/mnt\/pmbootstrap\/packages/d' \$S/etc/apk/repositories
         # lindroid's own files: pmos/overlay for every phone (the OS switch
-        # and its launcher), then pmos/overlays/<codename> for this one.
+        # and its launcher), pmos/ui/<ui> for this phone's user interface,
+        # then pmos/overlays/<codename> for this phone.
         sudo rsync -a --chown=root:root /port/overlay/ \$S/
+        if [ -d /port/ui/$ui ]; then
+            sudo rsync -a --chown=root:root /port/ui/$ui/ \$S/
+        fi
         if [ -d /port/overlays/$device ]; then
             sudo rsync -a --chown=root:root /port/overlays/$device/ \$S/
         fi
@@ -198,7 +242,8 @@ phase_assemble() {
 
 case "${1:-}" in
     image)    phase_image ;;
+    build)    shift; phase_build "$@" ;;
     install)  shift; phase_install "$@" ;;
     assemble) shift; phase_assemble "$@" ;;
-    *) echo "usage: $0 image|install DEVICE|assemble DEVICE" >&2; exit 64 ;;
+    *) echo "usage: $0 image|build DEVICE PKG...|install DEVICE|assemble DEVICE" >&2; exit 64 ;;
 esac

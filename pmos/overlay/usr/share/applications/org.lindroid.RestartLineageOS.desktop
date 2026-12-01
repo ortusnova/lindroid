@@ -6,3 +6,4 @@ Exec=/usr/libexec/lindroid/restart-into-lineageos
 Icon=system-reboot
 Categories=System;
 X-KDE-FormFactor=handset;tablet;desktop
+X-Lindroid-NoSweep=true

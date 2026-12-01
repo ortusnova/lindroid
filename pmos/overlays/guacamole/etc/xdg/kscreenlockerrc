@@ -1,7 +1,7 @@
-# lindroid (OnePlus 7 Pro, development phone): no automatic screen lock.
-# The lock screen covered the working shell with black when its renderer
-# crashed (2026-11-28), and unlocking needs touch input and the login
-# password. Lock by hand if wanted.
+# lindroid (OnePlus 7 Pro): lock the screen after 5 idle minutes.
+# With no setting at all this Plasma Mobile never locks on idle (checked on
+# the phone: 7 idle minutes, still unlocked); only the power key locks. The
+# 5 minutes are the screen locker's own default once the timer is on. A user
+# can change both in their own kscreenlockerrc.
 [Daemon]
-Autolock=false
-LockOnResume=false
+Autolock=true
