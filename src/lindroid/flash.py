@@ -31,12 +31,13 @@ def plan(device: Device, serial: str, build_dir: Path) -> Plan:
         raise FlashError(f"{build_dir.name} is a {props['ro.build.type']} build; "
                          f"{device.codename} takes {want_type}")
     slot = device.lineage["slot"]
+    unslotted = set(device.lineage.get("unslotted_images", []))
     writes = []
     for name in device.lineage["images"]:
         image = build_dir / f"{name}.img"
         if not image.is_file():
             raise FlashError(f"{image} missing")
-        partition = f"{name}_{slot}"
+        partition = name if name in unslotted else f"{name}_{slot}"
         guard.check_slot_write(device, partition, slot)
         writes.append((partition, image))
     return Plan(serial, slot, tuple(writes), props)

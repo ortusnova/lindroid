@@ -33,6 +33,14 @@ def test_user_build_is_refused_on_a_developer_phone(tmp_path):
         flash.plan(GUAC, "S", make_build(tmp_path, build_type="user"))
 
 
+def test_hotdog_plan_writes_unslotted_super(tmp_path):
+    """super is one physical partition (no super_a/super_b), so the plan must
+    not put a slot suffix on it."""
+    hotdog = devices.load("hotdog")
+    p = flash.plan(hotdog, "S", make_build(tmp_path, names=hotdog.lineage["images"]))
+    assert [w[0] for w in p.writes] == ["boot_a", "dtbo_a", "vbmeta_a", "super"]
+
+
 def test_corrupt_image_is_refused(tmp_path):
     d = make_build(tmp_path)
     (d / "system.img").write_bytes(b"bitrot")

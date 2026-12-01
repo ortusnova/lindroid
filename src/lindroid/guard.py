@@ -35,8 +35,12 @@ def check_writes(device: Device, labels) -> None:
 
 def check_slot_write(device: Device, label: str, slot: str) -> None:
     """A dual-boot write must stay on its OS's slot: LineageOS on one slot
-    must never write the other OS's slot."""
+    must never write the other OS's slot. Images the profile lists as
+    unslotted (hotdog's super, shared by both slots) are exempt from the
+    suffix rule but still cannot be protected partitions."""
     check_write(device, label)
+    if label in device.lineage.get("unslotted_images", []):
+        return
     if not label.endswith(f"_{slot}"):
         raise ProtectedPartition(f"refusing to write {label!r}: not on slot {slot}")
 

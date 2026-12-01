@@ -15,6 +15,9 @@ developer = true
 # ordinary slot partitions. The 0001-build-super-image patch makes the build
 # produce super.img; `builds.fetch` copies it from PRODUCT_OUT.
 images = ["boot", "dtbo", "vbmeta", "super"]
+# super is one physical partition shared by both slots (no super_a/super_b),
+# so it takes no slot suffix and either OS may write it.
+unslotted_images = ["super"]
 # target-files-package alone does not assemble super.img (it is a separate
 # `superimage` make goal), and this build fetches super from PRODUCT_OUT.
 # build.sh reads this list; BUILD_TARGETS still overrides it by hand.
